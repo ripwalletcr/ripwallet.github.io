@@ -1,0 +1,724 @@
+---
+import Site from "../layouts/Site.astro";
+
+// Página oculta: no está en Herramientas, el menú, el footer ni el sitemap.
+// Si se publica, agregar el enlace en esos lugares y quitar el noindex.
+
+// Trece meses: el sector privado usa del 1 al 12 y el público del 0 al 11.
+const meses = [
+  "Noviembre (año pasado)",
+  "Diciembre (año pasado)",
+  "Enero",
+  "Febrero",
+  "Marzo",
+  "Abril",
+  "Mayo",
+  "Junio",
+  "Julio",
+  "Agosto",
+  "Setiembre",
+  "Octubre",
+  "Noviembre",
+];
+---
+
+<Site
+  title="Calculadora de Aguinaldo | RIP Wallet"
+  description="Calcula tu aguinaldo en Costa Rica y descubre cómo dividirlo entre deudas, metas y disfrutar."
+  currentPath="/aguinaldo"
+>
+  <meta slot="head" name="robots" content="noindex" />
+
+  <main class="page agui">
+    <div class="wrap">
+      <a class="crumb" href="/">← Inicio</a>
+      <div class="page-head">
+        <h1>Calculadora de aguinaldo</h1>
+        <p>Calcula cuánto te toca y responde unas preguntas para saber cómo organizarlo.</p>
+      </div>
+
+      <section class="calc-grid" aria-label="Calcula tu aguinaldo">
+        <div class="panel">
+          <div class="seg" id="modo" role="group" aria-label="Cómo quieres calcularlo">
+            <button type="button" data-modo="fijo" aria-pressed="true">Salario fijo</button>
+            <button type="button" data-modo="variable" aria-pressed="false">Salario variable</button>
+            <button type="button" data-modo="directo" aria-pressed="false">Ya sé el monto</button>
+          </div>
+
+          <div class="panel-modo" data-panel="fijo">
+            <label class="field">
+              Salario bruto por mes
+              <span class="inp has-pre"><span class="pre">₡</span><input id="salario" class="monto" type="text" inputmode="numeric" autocomplete="off" placeholder="0" /></span>
+              <span class="hint">Antes de rebajos de CCSS e impuesto sobre la renta.</span>
+            </label>
+            <label class="field">
+              Meses trabajados en el periodo
+              <select id="mesesTrabajados">
+                {Array.from({ length: 12 }, (_, i) => 12 - i).map((n) => (
+                  <option value={n}>{n === 1 ? "1 mes" : `${n} meses`}</option>
+                ))}
+              </select>
+              <span class="hint">Si no trabajaste algún mes completo, usa Salario variable.</span>
+            </label>
+          </div>
+
+          <div class="panel-modo" data-panel="variable" hidden>
+            <label class="field">
+              Sector
+              <select id="sector">
+                <option value="privado">Privado (diciembre a noviembre)</option>
+                <option value="publico">Público (noviembre a octubre)</option>
+              </select>
+            </label>
+            <fieldset>
+              <legend>Salario bruto de cada mes</legend>
+              <p class="hint">Incluye horas extra y comisiones.</p>
+              <div class="months">
+                {meses.map((mes, i) => (
+                  <label class="field" data-mes={i} hidden={i === 0}>
+                    {mes}
+                    <span class="inp has-pre"><span class="pre">₡</span><input class="monto salario-mes" type="text" inputmode="numeric" autocomplete="off" placeholder="0" /></span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </div>
+
+          <div class="panel-modo" data-panel="directo" hidden>
+            <label class="field">
+              Monto de tu aguinaldo
+              <span class="inp has-pre"><span class="pre">₡</span><input id="directo" class="monto" type="text" inputmode="numeric" autocomplete="off" placeholder="0" /></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="out">
+          <div class="big">
+            <small>Tu aguinaldo</small>
+            <div class="n" id="aguinaldo" aria-live="polite">₡0</div>
+            <p id="formula" hidden></p>
+          </div>
+          <div class="notas">
+            <p>Al aguinaldo no le rebajan CCSS ni impuesto sobre la renta. Solo se puede rebajar la pensión alimentaria.</p>
+            <p>Los subsidios por incapacidad no cuentan para el cálculo. La licencia de maternidad sí cuenta.</p>
+            <p>Necesitas al menos un mes continuo de trabajo con el mismo patrono. En el sector privado, te lo deben pagar a más tardar el 20 de diciembre.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec" aria-labelledby="division-titulo">
+        <h2 id="division-titulo">Tu <span class="mark">división ideal</span></h2>
+        <p class="sub">El resultado se ajusta con cada respuesta. Tus datos se quedan en este navegador y no se guardan.</p>
+
+        <div class="division">
+          <div class="quiz">
+            <form id="quiz" novalidate>
+              <div class="avance">
+                <span id="paso">Pregunta 1 de 4</span>
+                <div class="avance-bar" aria-hidden="true"><i id="avance"></i></div>
+              </div>
+              <h3 id="pregunta" tabindex="-1"></h3>
+              <p class="ayuda" id="ayuda"></p>
+              <div class="opciones" id="opciones" role="group" aria-labelledby="pregunta">
+                <button type="button" data-opcion="si" aria-pressed="false">Sí</button>
+                <button type="button" data-opcion="no" aria-pressed="false">No</button>
+              </div>
+              <label class="field" id="campoMonto">
+                <span id="etiquetaMonto"></span>
+                <span class="inp has-pre"><span class="pre">₡</span><input id="montoQuiz" class="monto" type="text" inputmode="numeric" autocomplete="off" placeholder="0" /></span>
+              </label>
+              <div class="acciones">
+                <button type="button" class="texto" id="atras">← Atrás</button>
+                <button type="button" class="texto" id="noSe">No lo sé</button>
+                <button type="submit" class="btn" id="siguiente"><span id="siguienteTexto">Siguiente</span><span class="arrow" aria-hidden="true">→</span></button>
+              </div>
+            </form>
+
+            <div id="resumen" hidden>
+              <h3 id="resumenTitulo" tabindex="-1">Tus respuestas</h3>
+              <div class="respuestas" id="respuestas"></div>
+              <form id="otroPrestamo" class="otro" novalidate>
+                <label class="field">
+                  <span id="otroTexto"></span>
+                  <span class="inp has-pre"><span class="pre">₡</span><input id="otroMonto" class="monto" type="text" inputmode="numeric" autocomplete="off" placeholder="0" /></span>
+                </label>
+                <button type="submit" class="texto">Agregar préstamo</button>
+              </form>
+              <button type="button" class="texto" id="reiniciar">Empezar de nuevo</button>
+            </div>
+          </div>
+
+          <div class="plan" id="plan">
+            <p class="plan-msg" id="planMsg" aria-live="polite"></p>
+            <div class="barra" id="barra" aria-hidden="true">
+              <i class="c-tarjetas" data-barra="tarjetas"></i>
+              <i class="c-metas" data-barra="metas"></i>
+              <i class="c-disfrutar" data-barra="disfrutar"></i>
+            </div>
+
+            <div class="grupo" id="grupoTarjetas">
+              <div class="linea principal">
+                <div><h3><i class="punto c-tarjetas"></i>Pagar tarjetas</h3><p data-nota="tarjetas"></p></div>
+                <b data-monto="tarjetas"></b>
+              </div>
+            </div>
+
+            <div class="grupo">
+              <div class="linea principal">
+                <div><h3><i class="punto c-metas"></i>70% para metas</h3><p data-nota="metas"></p></div>
+                <b data-monto="metas"></b>
+              </div>
+              <ol>
+                <li class="linea"><div><h4>Primeros ₡150,000 para emergencias</h4><p data-nota="inicial"></p></div><b data-monto="inicial"></b></li>
+                <li class="linea"><div><h4>Salir de préstamos</h4><p data-nota="prestamos"></p></div><b data-monto="prestamos"></b></li>
+                <li class="linea"><div><h4>3 meses de gastos para emergencias</h4><p data-nota="completa"></p></div><b data-monto="completa"></b></li>
+                <li class="linea"><div><h4>Invertir</h4><p data-nota="invertir"></p></div><b data-monto="invertir"></b></li>
+              </ol>
+            </div>
+
+            <div class="grupo">
+              <div class="linea principal">
+                <div><h3><i class="punto c-disfrutar"></i>30% para disfrutar</h3><p data-nota="disfrutar"></p></div>
+                <b data-monto="disfrutar"></b>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</Site>
+
+<script>
+  import {
+    calcularAguinaldo,
+    dividirAguinaldo,
+    EMERGENCIA_INICIAL,
+  } from "../utils/aguinaldo";
+
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
+    document.getElementById(id) as T;
+  const numero = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+  const colones = (valor: number) => `₡${numero.format(valor)}`;
+  const leer = (input: HTMLInputElement) =>
+    Number(input.value.replace(/\D/g, "").slice(0, 12)) || 0;
+  const escribir = (input: HTMLInputElement, valor: number) => {
+    input.value = valor > 0 ? numero.format(valor) : "";
+  };
+
+  /* ---------- Campos de monto ---------- */
+
+  // Pone las comas mientras se escribe, sin mover el cursor de lugar.
+  function formatear(input: HTMLInputElement) {
+    const cursor = input.selectionStart ?? input.value.length;
+    const digitosDespues = input.value.slice(cursor).replace(/\D/g, "").length;
+    escribir(input, leer(input));
+    let pos = input.value.length;
+    for (let n = digitosDespues; n > 0 && pos > 0; pos--) {
+      if (/\d/.test(input.value[pos - 1])) n--;
+    }
+    input.setSelectionRange(pos, pos);
+  }
+
+  document.querySelectorAll<HTMLInputElement>(".agui .monto").forEach((input) => {
+    input.addEventListener("input", () => formatear(input));
+    // Al pegar "850.000,50" se quitan los céntimos para no leerlos como colones.
+    input.addEventListener("paste", (e) => {
+      const texto = e.clipboardData?.getData("text").trim();
+      if (!texto) return;
+      e.preventDefault();
+      const limpio = texto.replace(/[.,]\d{1,2}$/, "").replace(/\D/g, "");
+      input.setRangeText(
+        limpio,
+        input.selectionStart ?? 0,
+        input.selectionEnd ?? input.value.length,
+        "end",
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  });
+
+  /* ---------- Calculadora ---------- */
+
+  type Modo = "fijo" | "variable" | "directo";
+  let modo: Modo = "fijo";
+  let aguinaldo = 0;
+
+  const camposMes = Array.from(
+    document.querySelectorAll<HTMLElement>(".agui [data-mes]"),
+  );
+
+  function calcular() {
+    const formula = $("formula");
+    if (modo === "directo") {
+      aguinaldo = leer($<HTMLInputElement>("directo"));
+      formula.hidden = true;
+    } else {
+      const salarios =
+        modo === "fijo"
+          ? Array(Number($<HTMLSelectElement>("mesesTrabajados").value)).fill(
+              leer($<HTMLInputElement>("salario")),
+            )
+          : camposMes
+              .filter((campo) => !campo.hidden)
+              .map((campo) => leer(campo.querySelector("input")!));
+      const resultado = calcularAguinaldo(salarios);
+      aguinaldo = resultado.aguinaldo;
+      formula.hidden = false;
+      formula.textContent =
+        resultado.total > 0
+          ? `Tus salarios del periodo suman ${colones(resultado.total)}. Ese total se divide entre 12.`
+          : "Es la suma de tus salarios brutos del periodo, dividida entre 12.";
+    }
+    $("aguinaldo").textContent = colones(aguinaldo);
+    pintar();
+  }
+
+  $("modo").addEventListener("click", (e) => {
+    const boton = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-modo]");
+    if (!boton) return;
+    modo = boton.dataset.modo as Modo;
+    $("modo")
+      .querySelectorAll("button")
+      .forEach((b) => b.setAttribute("aria-pressed", String(b === boton)));
+    document.querySelectorAll<HTMLElement>(".agui [data-panel]").forEach((panel) => {
+      panel.hidden = panel.dataset.panel !== modo;
+    });
+    calcular();
+  });
+
+  function actualizarSector() {
+    const publico = $<HTMLSelectElement>("sector").value === "publico";
+    camposMes.forEach((campo, i) => {
+      campo.hidden = i === (publico ? camposMes.length - 1 : 0);
+    });
+    calcular();
+  }
+
+  $("sector").addEventListener("change", actualizarSector);
+  $("mesesTrabajados").addEventListener("change", calcular);
+  document
+    .querySelectorAll(".agui [data-panel] .monto")
+    .forEach((input) => input.addEventListener("input", calcular));
+
+  /* ---------- Quiz ---------- */
+
+  type Clave = "tarjetas" | "prestamo" | "ahorro" | "gastos";
+  interface Pregunta {
+    clave: Clave;
+    titulo: string;
+    ayuda: string;
+    monto: string;
+    /** Nombre corto para el resumen. */
+    corto: string;
+    no: string;
+    /** Sin Sí/No: pide el monto directamente y permite "No lo sé". */
+    directa?: boolean;
+  }
+
+  const preguntas: Pregunta[] = [
+    {
+      clave: "tarjetas",
+      titulo: "¿Tienes deudas de tarjetas de crédito?",
+      ayuda: "No cuentes lo que pagas de contado cada mes ni las compras a tasa cero.",
+      monto: "¿Cuánto debes en total?",
+      corto: "Deudas de tarjetas",
+      no: "No tengo",
+    },
+    {
+      clave: "prestamo",
+      titulo: "¿Tienes préstamos o compras a tasa cero?",
+      ayuda: "Si tienes varios, empieza por el más pequeño.",
+      monto: "¿Cuánto te falta por pagar del más pequeño?",
+      corto: "Préstamo o tasa cero más pequeño",
+      no: "No tengo",
+    },
+    {
+      clave: "ahorro",
+      titulo: "¿Tienes ahorro para emergencias?",
+      ayuda: "Cuenta solo el dinero que tienes separado para emergencias.",
+      monto: "¿Cuánto tienes ahorrado?",
+      corto: "Ahorro para emergencias",
+      no: "No tengo",
+    },
+    {
+      clave: "gastos",
+      titulo: "¿Cuánto gastas al mes?",
+      ayuda: "Con esto calculamos tu meta de 3 meses de gastos. Puede ser un aproximado.",
+      monto: "Gastos por mes",
+      corto: "Gastos por mes",
+      no: "No lo sé",
+      directa: true,
+    },
+  ];
+
+  // undefined: sin responder. null: "No" o "No lo sé".
+  type Respuestas = Partial<Record<Clave, number | null>>;
+  let respuestas: Respuestas = {};
+  let otrosPrestamos: number[] = [];
+  let paso = 0;
+  // "Sí" marcado, aunque todavía no haya monto.
+  let dijoSi = false;
+
+  const montoQuiz = $<HTMLInputElement>("montoQuiz");
+  const otroMonto = $<HTMLInputElement>("otroMonto");
+  const completo = () => preguntas.every((p) => respuestas[p.clave] !== undefined);
+
+  function mostrarPaso(n: number, enfocar = true) {
+    paso = n;
+    const p = preguntas[n];
+    const valor = respuestas[p.clave];
+    dijoSi = !!p.directa || typeof valor === "number";
+
+    $("quiz").hidden = false;
+    $("resumen").hidden = true;
+    $("paso").textContent = `Pregunta ${n + 1} de ${preguntas.length}`;
+    $("avance").style.width = `${((n + 1) / preguntas.length) * 100}%`;
+    $("pregunta").textContent = p.titulo;
+    $("ayuda").textContent = p.ayuda;
+    $("etiquetaMonto").textContent = p.monto;
+    $("opciones").hidden = !!p.directa;
+    $("noSe").hidden = !p.directa;
+    $("atras").hidden = n === 0;
+    escribir(montoQuiz, valor ?? 0);
+    actualizarPaso();
+    if (enfocar) $("pregunta").focus({ preventScroll: true });
+    pintar();
+  }
+
+  function actualizarPaso() {
+    const p = preguntas[paso];
+    const valor = respuestas[p.clave];
+    $("campoMonto").hidden = !dijoSi;
+    $("opciones")
+      .querySelectorAll<HTMLButtonElement>("button")
+      .forEach((b) => {
+        const activo = b.dataset.opcion === "si" ? dijoSi : !dijoSi && valor === null;
+        b.setAttribute("aria-pressed", String(activo));
+      });
+    $<HTMLButtonElement>("siguiente").disabled = valor === undefined;
+    const faltaOtra = preguntas.some(
+      (q, i) => i !== paso && respuestas[q.clave] === undefined,
+    );
+    $("siguienteTexto").textContent = faltaOtra ? "Siguiente" : "Ver mi división";
+  }
+
+  function responder(valor: number | null | undefined) {
+    const { clave } = preguntas[paso];
+    if (valor === undefined) delete respuestas[clave];
+    else respuestas[clave] = valor;
+    if (clave === "prestamo" && valor === null) otrosPrestamos = [];
+    actualizarPaso();
+    pintar();
+  }
+
+  function avanzar() {
+    if (respuestas[preguntas[paso].clave] === undefined) return;
+    if (completo()) return mostrarResumen();
+    mostrarPaso(preguntas.findIndex((p) => respuestas[p.clave] === undefined));
+  }
+
+  function mostrarResumen() {
+    $("quiz").hidden = true;
+    $("resumen").hidden = false;
+    pintar();
+    $("resumenTitulo").focus({ preventScroll: true });
+    // En celular el resultado queda debajo del quiz.
+    if (window.matchMedia("(max-width: 900px)").matches) {
+      $("plan").scrollIntoView({ block: "start" });
+    }
+  }
+
+  $("opciones").addEventListener("click", (e) => {
+    const opcion = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-opcion]")
+      ?.dataset.opcion;
+    if (!opcion) return;
+    if (opcion === "si") {
+      dijoSi = true;
+      responder(leer(montoQuiz) || undefined);
+      montoQuiz.focus();
+    } else {
+      dijoSi = false;
+      montoQuiz.value = "";
+      responder(null);
+      avanzar();
+    }
+  });
+  montoQuiz.addEventListener("input", () => responder(leer(montoQuiz) || undefined));
+  $("noSe").addEventListener("click", () => {
+    montoQuiz.value = "";
+    responder(null);
+    avanzar();
+  });
+  $("atras").addEventListener("click", () => mostrarPaso(paso - 1));
+  $("quiz").addEventListener("submit", (e) => {
+    e.preventDefault();
+    avanzar();
+  });
+  $("reiniciar").addEventListener("click", () => {
+    respuestas = {};
+    otrosPrestamos = [];
+    mostrarPaso(0);
+  });
+  $("otroPrestamo").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const monto = leer(otroMonto);
+    if (!monto) return otroMonto.focus();
+    otrosPrestamos.push(monto);
+    otroMonto.value = "";
+    pintar();
+    if ($("otroPrestamo").hidden) $("resumenTitulo").focus({ preventScroll: true });
+    else otroMonto.focus();
+  });
+
+  function filaRespuesta(nombre: string, valor: string, accion: string, alTocar: () => void) {
+    const fila = document.createElement("div");
+    const texto = document.createElement("div");
+    const etiqueta = document.createElement("span");
+    const dato = document.createElement("b");
+    const boton = document.createElement("button");
+    etiqueta.textContent = nombre;
+    dato.textContent = valor;
+    texto.append(etiqueta, dato);
+    boton.type = "button";
+    boton.className = "texto";
+    boton.textContent = accion;
+    boton.setAttribute("aria-label", `${accion}: ${nombre}`);
+    boton.addEventListener("click", alTocar);
+    fila.append(texto, boton);
+    return fila;
+  }
+
+  function pintarRespuestas() {
+    const filas: HTMLElement[] = [];
+    preguntas.forEach((p, i) => {
+      const valor = respuestas[p.clave];
+      filas.push(
+        filaRespuesta(
+          p.corto,
+          typeof valor === "number" ? colones(valor) : p.no,
+          "Cambiar",
+          () => mostrarPaso(i),
+        ),
+      );
+      if (p.clave !== "prestamo") return;
+      otrosPrestamos.forEach((monto, j) => {
+        filas.push(
+          filaRespuesta(`Otro préstamo ${j + 1}`, colones(monto), "Quitar", () => {
+            otrosPrestamos.splice(j, 1);
+            pintar();
+            $("resumenTitulo").focus({ preventScroll: true });
+          }),
+        );
+      });
+    });
+    $("respuestas").replaceChildren(...filas);
+  }
+
+  /* ---------- Resultado ---------- */
+
+  function poner(clave: string, monto: number | null, nota: string) {
+    const elMonto = document.querySelector<HTMLElement>(`[data-monto="${clave}"]`)!;
+    const elNota = document.querySelector<HTMLElement>(`[data-nota="${clave}"]`)!;
+    elMonto.textContent = monto === null ? "Por definir" : colones(monto);
+    elMonto.classList.toggle("vacio", !monto);
+    elNota.textContent = nota;
+    elNota.hidden = !nota;
+  }
+
+  function pintar() {
+    const { tarjetas, prestamo, ahorro, gastos } = respuestas;
+    const plan = dividirAguinaldo({
+      aguinaldo,
+      tarjetas: tarjetas ?? 0,
+      prestamos: typeof prestamo === "number" ? [prestamo, ...otrosPrestamos] : [],
+      ahorro: ahorro ?? 0,
+      gastosMes: gastos ?? null,
+    });
+
+    const listo = completo();
+    const hay = aguinaldo > 0;
+    // Cada meta se puede calcular solo cuando se conocen las respuestas anteriores.
+    // Si ya no queda plata para metas, el monto es 0 aunque falten respuestas.
+    const sinMetas = hay && tarjetas !== undefined && plan.metas === 0;
+    const sabeInicial = sinMetas || (tarjetas !== undefined && ahorro !== undefined);
+    const sabePrestamos = sinMetas || (sabeInicial && prestamo !== undefined);
+    const sabeTodo = sinMetas || listo;
+
+    let mensaje: string;
+    if (!hay) mensaje = "Calcula tu aguinaldo arriba para ver los montos.";
+    else if (tarjetas === undefined) mensaje = `Así se dividen tus ${colones(aguinaldo)} si no tienes deudas de tarjetas.`;
+    else if (plan.faltaTarjetas > 0) mensaje = "Usa todo tu aguinaldo para pagar tarjetas.";
+    else if (plan.restante === 0) mensaje = "Con tu aguinaldo pagas todas tus tarjetas.";
+    else if (tarjetas) mensaje = `Primero paga tus tarjetas. Después divide los ${colones(plan.restante)} que te quedan.`;
+    else mensaje = `Divide tus ${colones(aguinaldo)} así:`;
+    $("planMsg").textContent = mensaje;
+
+    // Barra
+    const partes = hay
+      ? { tarjetas: plan.tarjetas, metas: plan.metas, disfrutar: plan.disfrutar }
+      : { tarjetas: 0, metas: 70, disfrutar: 30 };
+    for (const [clave, valor] of Object.entries(partes)) {
+      const segmento = document.querySelector<HTMLElement>(`[data-barra="${clave}"]`)!;
+      segmento.hidden = valor === 0;
+      segmento.style.flexGrow = String(valor / (hay ? aguinaldo : 100));
+      segmento.title = hay
+        ? `${colones(valor)} (${Math.round((valor / aguinaldo) * 100)}% de tu aguinaldo)`
+        : `${valor}%`;
+    }
+
+    // Tarjetas
+    $("grupoTarjetas").hidden = !tarjetas;
+    poner(
+      "tarjetas",
+      plan.tarjetas,
+      !hay
+        ? ""
+        : plan.faltaTarjetas > 0
+          ? `Te faltarían ${colones(plan.faltaTarjetas)} por pagar.`
+          : "Pagas el total de lo que debes.",
+    );
+
+    const deLoQueQueda = tarjetas ? "De lo que queda después de pagar tarjetas." : "";
+    poner("metas", plan.metas, deLoQueQueda || "Completa cada meta en este orden.");
+    poner("disfrutar", plan.disfrutar, deLoQueQueda);
+
+    // 1. Emergencias inicial
+    poner(
+      "inicial",
+      sabeInicial ? plan.inicial : null,
+      ahorro === undefined || !hay
+        ? ""
+        : (ahorro ?? 0) >= EMERGENCIA_INICIAL
+          ? "Ya tienes esta meta completa."
+          : tarjetas === undefined
+            ? ""
+            : plan.faltaInicial === 0
+              ? "Con esto completas la meta."
+              : `Te faltarían ${colones(plan.faltaInicial)}.`,
+    );
+
+    // 2. Préstamos
+    const pagados = plan.prestamos.filter((p) => p.falta === 0).length;
+    const siguiente = plan.prestamos.find((p) => p.falta > 0);
+    let notaPrestamos = "";
+    if (prestamo === null) notaPrestamos = "No tienes préstamos por pagar.";
+    else if (prestamo !== undefined && sabePrestamos && hay) {
+      const varios = plan.prestamos.length > 1;
+      if (!siguiente) {
+        notaPrestamos = varios
+          ? `Pagas los ${pagados} préstamos que anotaste.`
+          : "Pagas el más pequeño.";
+      } else {
+        const inicio = pagados > 0 ? `Pagas ${pagados} de ${plan.prestamos.length}. ` : "";
+        notaPrestamos = `${inicio}Te faltarían ${colones(siguiente.falta)} del ${pagados > 0 ? "siguiente" : "más pequeño"}.`;
+      }
+    }
+    poner("prestamos", sabePrestamos ? plan.pagoPrestamos : null, notaPrestamos);
+
+    // 3. Tres meses de gastos
+    let notaCompleta = "";
+    if (gastos === null) {
+      notaCompleta = "Anota tus gastos por mes para calcular esta meta y saber si puedes invertir.";
+    } else if (plan.metaCompleta !== null) {
+      notaCompleta = `Tu meta total es ${colones(plan.metaCompleta)}, contando lo que ya tienes ahorrado.`;
+      if (sabeTodo && hay && ahorro !== undefined) {
+        notaCompleta +=
+          plan.faltaCompleta! > 0
+            ? ` Te faltarían ${colones(plan.faltaCompleta!)}.`
+            : plan.completa > 0
+              ? " Con esto la completas."
+              : " Ya la tienes completa.";
+      }
+    }
+    poner("completa", sabeTodo ? plan.completa : null, notaCompleta);
+
+    // 4. Invertir
+    poner(
+      "invertir",
+      sabeTodo ? plan.invertir : null,
+      sabeTodo && hay && plan.invertir === 0 ? "Cuando completes las metas anteriores." : "",
+    );
+
+    if (!$("resumen").hidden) {
+      pintarRespuestas();
+      // Solo tiene sentido pedir otro préstamo si sobra dinero después de los anotados.
+      const alcanza =
+        typeof prestamo === "number" && !siguiente && plan.despuesDePrestamos > 0;
+      $("otroPrestamo").hidden = !alcanza;
+      $("otroTexto").textContent =
+        `Pagas ${plan.prestamos.length > 1 ? "esos préstamos" : "ese préstamo"} y te quedan ${colones(plan.despuesDePrestamos)} para metas. Si tienes otro, anota cuánto te falta por pagar del siguiente más pequeño.`;
+    }
+  }
+
+  // Al volver atrás, el navegador puede restaurar los campos.
+  actualizarSector();
+  mostrarPaso(0, false);
+</script>
+
+<style is:global>
+  .agui [hidden] { display: none !important; }
+  .agui .panel-modo { display: grid; gap: 20px; }
+  .agui .seg { justify-self: start; max-width: 100%; }
+  .agui fieldset > .hint { color: var(--muted); font-size: 12.5px; }
+  .agui .months .field { align-content: end; }
+  .agui .notas { display: grid; gap: 10px; color: var(--muted); font-size: 14px; max-width: 64ch; }
+  .agui .inp input { font-size: 16px; font-variant-numeric: tabular-nums; }
+
+  .agui .division { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 48px; align-items: start; }
+  .agui .quiz { background: var(--surface); border-radius: 24px; padding: 28px; }
+  .agui .quiz form { display: grid; gap: 18px; }
+  .agui .quiz h3 { font-size: 24px; line-height: 1.15; }
+  .agui .quiz h3:focus { outline: none; }
+  .agui .ayuda { color: var(--muted); font-size: 15px; margin-top: -8px; }
+  .agui .avance { display: grid; gap: 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .agui .avance-bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .agui .avance-bar i { display: block; height: 100%; border-radius: 99px; background: var(--fg); transition: width .25s ease; }
+  .agui .opciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .agui .opciones button { font: 600 16px var(--body); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: 15px; cursor: pointer; transition: background .15s ease; }
+  .agui .opciones button:hover { border-color: var(--fg); }
+  .agui .opciones button[aria-pressed="true"] { background: var(--mark); border-color: var(--mark); color: var(--mark-ink); }
+  .agui .acciones { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; }
+  .agui .acciones .btn { margin-left: auto; }
+  .agui .texto { font: 600 14px var(--body); color: var(--fg); background: none; border: 0; padding: 10px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+
+  .agui .respuestas { margin: 16px 0 8px; }
+  .agui .respuestas > div { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .agui .respuestas span { display: block; color: var(--muted); font-size: 14px; }
+  .agui .respuestas b { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .agui .quiz .otro { gap: 6px; margin-top: 18px; justify-items: start; }
+  .agui .otro .field { width: 100%; gap: 10px; }
+
+  .agui .plan { min-width: 0; scroll-margin-top: 90px; }
+  .agui .plan-msg { font-size: 18px; font-weight: 600; text-wrap: balance; }
+  .agui .barra { display: flex; gap: 2px; height: 20px; margin: 18px 0 8px; }
+  .agui .barra i { flex: 0 1 0; min-width: 4px; border-radius: 4px; }
+  .agui .c-tarjetas { background: var(--fg); }
+  .agui .c-metas { background: var(--green); }
+  .agui .c-disfrutar { background: var(--mark); }
+  .agui .punto { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 10px; }
+  .agui .grupo { border-bottom: 1px solid var(--line); padding: 18px 0; }
+  .agui .grupo:last-child { border-bottom: 0; }
+  .agui .linea { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 20px; align-items: baseline; }
+  .agui .linea p { color: var(--muted); font-size: 14px; margin-top: 3px; }
+  .agui .linea b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .agui .linea b.vacio { color: var(--muted); font-weight: 500; }
+  .agui .principal h3 { font-size: 18px; }
+  .agui .principal p { padding-left: 22px; }
+  .agui .principal b { font-size: 22px; letter-spacing: -0.02em; }
+  .agui .plan ol { list-style: none; counter-reset: meta; margin: 10px 0 0; padding: 0 0 0 22px; }
+  .agui .plan li { counter-increment: meta; padding: 9px 0; }
+  .agui .plan h4 { margin: 0; font: 600 15px/1.4 var(--body); }
+  .agui .plan h4::before { content: counter(meta) ". "; }
+
+  @media (max-width: 900px) {
+    .agui .division { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  }
+  @media (max-width: 480px) {
+    .agui .quiz { padding: 22px 20px; }
+    .agui .seg { width: 100%; }
+    .agui .seg button { flex: 1; padding: 9px 6px; }
+    .agui .linea { column-gap: 12px; }
+    .agui .principal b { font-size: 19px; }
+  }
+</style>
