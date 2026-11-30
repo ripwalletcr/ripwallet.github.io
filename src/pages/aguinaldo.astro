@@ -58,7 +58,7 @@ const meses = [
                   <option value={n}>{n === 1 ? "1 mes" : `${n} meses`}</option>
                 ))}
               </select>
-              <span class="hint">Si no trabajaste algún mes completo, usa Salario variable.</span>
+              <span class="hint">El periodo va del 1 de diciembre al 30 de noviembre en el sector privado, y del 1 de noviembre al 31 de octubre en el público. Si no trabajaste algún mes completo, usa Salario variable.</span>
             </label>
           </div>
 
@@ -151,9 +151,17 @@ const meses = [
           <div class="plan" id="plan">
             <p class="plan-msg" id="planMsg" aria-live="polite"></p>
             <div class="barra" id="barra" aria-hidden="true">
+              <i class="c-reserva" data-barra="reserva"></i>
               <i class="c-tarjetas" data-barra="tarjetas"></i>
               <i class="c-metas" data-barra="metas"></i>
               <i class="c-disfrutar" data-barra="disfrutar"></i>
+            </div>
+
+            <div class="grupo" id="grupoReserva">
+              <div class="linea principal">
+                <div><h3><i class="punto c-reserva"></i>Separar para emergencias</h3><p data-nota="reserva"></p></div>
+                <b data-monto="reserva"></b>
+              </div>
             </div>
 
             <div class="grupo" id="grupoTarjetas">
@@ -171,7 +179,7 @@ const meses = [
               <ol>
                 <li class="linea"><div><h4>Primeros ₡150,000 para emergencias</h4><p data-nota="inicial"></p></div><b data-monto="inicial"></b></li>
                 <li class="linea"><div><h4>Salir de préstamos</h4><p data-nota="prestamos"></p></div><b data-monto="prestamos"></b></li>
-                <li class="linea"><div><h4>3 meses de gastos para emergencias</h4><p data-nota="completa"></p></div><b data-monto="completa"></b></li>
+                <li class="linea"><div><h4>3 meses de gastos esenciales para emergencias</h4><p data-nota="completa"></p></div><b data-monto="completa"></b></li>
                 <li class="linea"><div><h4>Invertir</h4><p data-nota="invertir"></p></div><b data-monto="invertir"></b></li>
               </ol>
             </div>
@@ -343,10 +351,10 @@ const meses = [
     },
     {
       clave: "gastos",
-      titulo: "¿Cuánto gastas al mes?",
-      ayuda: "Con esto calculamos tu meta de 3 meses de gastos. Puede ser un aproximado.",
-      monto: "Gastos por mes",
-      corto: "Gastos por mes",
+      titulo: "¿Cuánto son tus gastos esenciales al mes?",
+      ayuda: "Por ejemplo: vivienda, comida, servicios y transporte. Puede ser un aproximado. Con esto calculamos cuánto necesitas para emergencias.",
+      monto: "Gastos esenciales por mes",
+      corto: "Gastos esenciales por mes",
       no: "No lo sé",
       directa: true,
     },
@@ -540,24 +548,31 @@ const meses = [
     const hay = aguinaldo > 0;
     // Cada meta se puede calcular solo cuando se conocen las respuestas anteriores.
     // Si ya no queda plata para metas, el monto es 0 aunque falten respuestas.
-    const sinMetas = hay && tarjetas !== undefined && plan.metas === 0;
-    const sabeInicial = sinMetas || (tarjetas !== undefined && ahorro !== undefined);
+    // Con tarjetas, la reserva depende del ahorro y los gastos, y cambia todo lo demás.
+    const sabeReserva =
+      tarjetas === null ||
+      (tarjetas !== undefined && ahorro !== undefined && gastos !== undefined);
+    const sinMetas = hay && sabeReserva && plan.metas === 0;
+    const sabeInicial = sinMetas || (sabeReserva && ahorro !== undefined);
     const sabePrestamos = sinMetas || (sabeInicial && prestamo !== undefined);
     const sabeTodo = sinMetas || listo;
 
     let mensaje: string;
     if (!hay) mensaje = "Calcula tu aguinaldo arriba para ver los montos.";
     else if (tarjetas === undefined) mensaje = `Así se dividen tus ${colones(aguinaldo)} si no tienes deudas de tarjetas.`;
+    else if (plan.reserva === aguinaldo) mensaje = "Separa todo tu aguinaldo para emergencias.";
+    else if (plan.reserva > 0 && plan.faltaTarjetas > 0) mensaje = `Separa ${colones(plan.reserva)} para emergencias y usa el resto para pagar tarjetas.`;
     else if (plan.faltaTarjetas > 0) mensaje = "Usa todo tu aguinaldo para pagar tarjetas.";
     else if (plan.restante === 0) mensaje = "Con tu aguinaldo pagas todas tus tarjetas.";
+    else if (plan.reserva > 0) mensaje = `Primero separa ${colones(plan.reserva)} y paga tus tarjetas. Después divide los ${colones(plan.restante)} que te quedan.`;
     else if (tarjetas) mensaje = `Primero paga tus tarjetas. Después divide los ${colones(plan.restante)} que te quedan.`;
     else mensaje = `Divide tus ${colones(aguinaldo)} así:`;
     $("planMsg").textContent = mensaje;
 
     // Barra
     const partes = hay
-      ? { tarjetas: plan.tarjetas, metas: plan.metas, disfrutar: plan.disfrutar }
-      : { tarjetas: 0, metas: 70, disfrutar: 30 };
+      ? { reserva: plan.reserva, tarjetas: plan.tarjetas, metas: plan.metas, disfrutar: plan.disfrutar }
+      : { reserva: 0, tarjetas: 0, metas: 70, disfrutar: 30 };
     for (const [clave, valor] of Object.entries(partes)) {
       const segmento = document.querySelector<HTMLElement>(`[data-barra="${clave}"]`)!;
       segmento.hidden = valor === 0;
@@ -566,6 +581,28 @@ const meses = [
         ? `${colones(valor)} (${Math.round((valor / aguinaldo) * 100)}% de tu aguinaldo)`
         : `${valor}%`;
     }
+
+    // Reserva antes de pagar tarjetas
+    let notaReserva = "";
+    if (hay && tarjetas) {
+      if (!sabeReserva) {
+        notaReserva = "Puede cambiar según tu ahorro y tus gastos.";
+      } else if (plan.metaReserva <= (ahorro ?? 0)) {
+        notaReserva = "Ya tienes suficiente ahorro para este paso.";
+      } else {
+        if (gastos === null) {
+          notaReserva = `Guarda al menos ${colones(plan.metaReserva)} antes de pagar tarjetas. Anota tus gastos para ajustar este monto.`;
+        } else if (plan.metaReserva === gastos) {
+          notaReserva = "Guarda un mes de gastos esenciales antes de pagar tarjetas.";
+        } else {
+          notaReserva = `Un mes de gastos supera el 50% de tu aguinaldo, por eso la reserva es de ${colones(plan.metaReserva)}.`;
+        }
+        if (ahorro) notaReserva += ` Ya tienes ${colones(ahorro)}.`;
+        if (plan.faltaReserva > 0) notaReserva += ` Te faltarían ${colones(plan.faltaReserva)}.`;
+      }
+    }
+    $("grupoReserva").hidden = !tarjetas;
+    poner("reserva", plan.reserva, notaReserva);
 
     // Tarjetas
     $("grupoTarjetas").hidden = !tarjetas;
@@ -579,7 +616,11 @@ const meses = [
           : "Pagas el total de lo que debes.",
     );
 
-    const deLoQueQueda = tarjetas ? "De lo que queda después de pagar tarjetas." : "";
+    const deLoQueQueda = !tarjetas
+      ? ""
+      : plan.reserva > 0
+        ? "De lo que queda después de separar la reserva y pagar tarjetas."
+        : "De lo que queda después de pagar tarjetas.";
     poner("metas", plan.metas, deLoQueQueda || "Completa cada meta en este orden.");
     poner("disfrutar", plan.disfrutar, deLoQueQueda);
 
@@ -591,8 +632,10 @@ const meses = [
         ? ""
         : (ahorro ?? 0) >= EMERGENCIA_INICIAL
           ? "Ya tienes esta meta completa."
-          : tarjetas === undefined
+          : !sabeInicial
             ? ""
+            : (ahorro ?? 0) + plan.reserva >= EMERGENCIA_INICIAL
+              ? "La completas con lo que separaste al inicio."
             : plan.faltaInicial === 0
               ? "Con esto completas la meta."
               : `Te faltarían ${colones(plan.faltaInicial)}.`,
@@ -621,13 +664,14 @@ const meses = [
     if (gastos === null) {
       notaCompleta = "Anota tus gastos por mes para calcular esta meta y saber si puedes invertir.";
     } else if (plan.metaCompleta !== null) {
-      notaCompleta = `Tu meta total es ${colones(plan.metaCompleta)}, contando lo que ya tienes ahorrado.`;
+      notaCompleta = `Tu meta total es ${colones(plan.metaCompleta)}.`;
       if (sabeTodo && hay && ahorro !== undefined) {
         notaCompleta +=
           plan.faltaCompleta! > 0
             ? ` Te faltarían ${colones(plan.faltaCompleta!)}.`
-            : plan.completa > 0
-              ? " Con esto la completas."
+            : plan.completa + plan.inicial + plan.reserva > 0 &&
+                (ahorro ?? 0) < plan.metaCompleta
+              ? " Con esta división la completas."
               : " Ya la tienes completa.";
       }
     }
@@ -693,6 +737,7 @@ const meses = [
   .agui .plan-msg { font-size: 18px; font-weight: 600; text-wrap: balance; }
   .agui .barra { display: flex; gap: 2px; height: 20px; margin: 18px 0 8px; }
   .agui .barra i { flex: 0 1 0; min-width: 4px; border-radius: 4px; }
+  .agui .c-reserva { background: #a78bda; }
   .agui .c-tarjetas { background: var(--fg); }
   .agui .c-metas { background: var(--green); }
   .agui .c-disfrutar { background: var(--mark); }

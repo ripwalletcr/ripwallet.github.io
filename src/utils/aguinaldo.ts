@@ -4,6 +4,11 @@
 export const PORCENTAJE_METAS = 0.7;
 /** Primera meta: ahorro inicial para emergencias. */
 export const EMERGENCIA_INICIAL = 150_000;
+/**
+ * Con deudas de tarjetas, primero se separa un mes de gastos esenciales. Si ese mes
+ * supera esta parte del aguinaldo, se separa EMERGENCIA_INICIAL.
+ */
+export const LIMITE_RESERVA = 0.5;
 /** Meta completa de emergencias, en meses de gastos. */
 export const MESES_EMERGENCIA = 3;
 
@@ -21,13 +26,31 @@ export interface Situacion {
   prestamos: number[];
   /** Lo que ya tiene ahorrado para emergencias. */
   ahorro: number;
-  /** null si la persona no sabe cuánto gasta: lo que sobra se queda en emergencias. */
+  /**
+   * Gastos esenciales por mes. null si la persona no sabe: la reserva es
+   * EMERGENCIA_INICIAL y lo que sobra de las metas se queda en emergencias.
+   */
   gastosMes: number | null;
 }
 
+/** Cuánto debe tener ahorrado la persona antes de usar el aguinaldo para pagar tarjetas. */
+function calcularMetaReserva(aguinaldo: number, gastosMes: number | null) {
+  if (gastosMes === null) return EMERGENCIA_INICIAL;
+  if (gastosMes <= aguinaldo * LIMITE_RESERVA) return gastosMes;
+  // Nunca más de un mes de gastos.
+  return Math.min(gastosMes, EMERGENCIA_INICIAL);
+}
+
 export function dividirAguinaldo(s: Situacion) {
-  const tarjetas = Math.min(s.aguinaldo, s.tarjetas);
-  const restante = s.aguinaldo - tarjetas;
+  // Reserva antes de pagar tarjetas. El ahorro que ya existe cuenta.
+  const metaReserva =
+    s.tarjetas > 0 ? calcularMetaReserva(s.aguinaldo, s.gastosMes) : 0;
+  const faltaReserva = Math.max(0, metaReserva - s.ahorro);
+  const reserva = Math.min(s.aguinaldo, faltaReserva);
+  const ahorro = s.ahorro + reserva;
+
+  const tarjetas = Math.min(s.aguinaldo - reserva, s.tarjetas);
+  const restante = s.aguinaldo - reserva - tarjetas;
   const metas = Math.round(restante * PORCENTAJE_METAS);
   const disfrutar = restante - metas;
 
@@ -39,7 +62,7 @@ export function dividirAguinaldo(s: Situacion) {
   };
 
   // 1. Primeros ₡150,000 de emergencias
-  const faltaInicial = Math.max(0, EMERGENCIA_INICIAL - s.ahorro);
+  const faltaInicial = Math.max(0, EMERGENCIA_INICIAL - ahorro);
   const inicial = asignar(faltaInicial);
 
   // 2. Salir de préstamos, del más pequeño al más grande
@@ -52,16 +75,19 @@ export function dividirAguinaldo(s: Situacion) {
   const pagoPrestamos = prestamos.reduce((suma, p) => suma + p.pago, 0);
   const despuesDePrestamos = disponible;
 
-  // 3. Completar 3 meses de gastos, contando el ahorro que ya existe y el paso 1
+  // 3. Completar 3 meses de gastos, contando el ahorro, la reserva y el paso 1
   const metaCompleta = s.gastosMes === null ? null : s.gastosMes * MESES_EMERGENCIA;
   const faltaCompleta =
-    metaCompleta === null ? null : Math.max(0, metaCompleta - s.ahorro - inicial);
+    metaCompleta === null ? null : Math.max(0, metaCompleta - ahorro - inicial);
   const completa = asignar(faltaCompleta ?? disponible);
 
   // 4. Invertir lo que queda de las metas
   const invertir = disponible;
 
   return {
+    metaReserva,
+    reserva,
+    faltaReserva: faltaReserva - reserva,
     tarjetas,
     faltaTarjetas: s.tarjetas - tarjetas,
     restante,
