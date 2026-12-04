@@ -332,7 +332,7 @@ export const opciones: OpcionInversion[] = [
       administracion: "1,50% anual sobre el activo neto (aportes + rendimientos). Máximo permitido 4%",
     },
     proyeccion: { rendimiento: 8, transferencia: 0, plataforma: 0, administracion: 1.5 },
-    historico: historico([-17.03, 16.19, 11.54, 17.05, 17.12], 8.07),
+    historico: historico([-17.03, 16.19, 11.54, 17.05, 8.82], 6.49),
     idealPara: "Clientes de BAC que quieren acciones globales sin abrir un broker",
     url: "https://www.baccredomatic.com/es-cr/personas/inversiones",
   },
@@ -590,12 +590,12 @@ export const opciones: OpcionInversion[] = [
     },
     flexibilidad: {
       nivel: "bajo",
-      resumen: "Plazo de 5 a 20 años con aporte mensual",
+      resumen: "Plazo de 5 a 15 años con aporte mensual",
       detalles: [
         "Aporte mínimo de $250 al mes o aporte único desde $1.500",
         "Rescates parciales, aportes omitidos y cambios de fondo sin costo",
-        "En un plan a 15 años, el 74% de los aportes del primer año y el 19% del segundo no se invierten: pagan por adelantado las comisiones de todo el plazo",
-        "Si se retira antes del plazo pierde esa parte: en un plan a 20 años, el primer año solo se puede retirar ~1% del valor",
+        "En un plan a 15 años, el 74,25% de los aportes del primer año y el 18,56% del segundo no se invierten: pagan por adelantado las comisiones de todo el plazo",
+        "Si se retira antes del plazo pierde esa parte: en un plan a 15 años, el primer año solo se puede retirar ~27% de lo aportado",
       ],
     },
     custodia: "Bank of New York Mellon",
@@ -605,7 +605,7 @@ export const opciones: OpcionInversion[] = [
       transferencia: "Tarjeta o transferencia bancaria",
       plataforma: "Apertura de $25",
       administracion:
-        "Solo sobre los aportes: 2,65% anual (plazo de 5 años) a 1,15% (15 a 20 años). Se paga por adelantado: en un plan a 15 años, el 74% de los aportes del primer año y el 19% del segundo no se invierten. Aporte único: 7,8% no se invierte, 1,60% anual sobre el monto los primeros 5 años y luego 1% anual sobre su valor",
+        "Solo sobre los aportes: 2,65% anual (plazo de 5 años) a 1,15% (15 años). Se paga por adelantado: en un plan a 15 años, el 74,25% de los aportes del primer año y el 18,56% del segundo no se invierten. Aporte único: 7,8% no se invierte, 1,60% anual sobre el monto los primeros 5 años y luego 1% anual sobre su valor",
     },
     proyeccion: {
       rendimiento: 8,

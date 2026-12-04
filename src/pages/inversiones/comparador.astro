@@ -501,6 +501,8 @@ const EDAD_RETIRO = 65;
     type Lado = (typeof lados)[number];
     const campos = ["rendimiento", "transferencia", "plataforma", "administracion"] as const;
     const COLORES: Record<Lado, string> = { a: "#2a78d6", b: "#eb6834" };
+    /** Plazo máximo de los planes con tabla por plazo (Dominion). */
+    const PLAZO_MAXIMO = 15;
     let chart: Chart | null = null;
 
     /** Plazo de la proyección: lo escrito o, si está vacío, los años hasta el retiro. */
@@ -516,7 +518,7 @@ const EDAD_RETIRO = 65;
     function administracionPara(o: OpcionInversion, anios: number) {
       const tramos = o.proyeccion.administracionPorPlazo;
       if (!tramos) return null;
-      const plazo = Math.min(Math.max(anios, tramos[0][0]), 20);
+      const plazo = Math.min(Math.max(anios, tramos[0][0]), PLAZO_MAXIMO);
       return [...tramos].reverse().find(([y]) => y <= plazo)![1];
     }
 
@@ -532,7 +534,9 @@ const EDAD_RETIRO = 65;
         p.costoInicial ? `Apertura de $${p.costoInicial}` : "",
         p.costoAnual ? `Cargo fijo de $${p.costoAnual} al año` : "",
         p.aniosAdministracion ? `La administración se cobra los primeros ${p.aniosAdministracion} años` : "",
-        p.administracionPorPlazo && anios > 20 ? "El plan tiene un plazo máximo de 20 años" : "",
+        p.administracionPorPlazo && anios > PLAZO_MAXIMO
+          ? `El plan tiene un plazo máximo de ${PLAZO_MAXIMO} años: después se sigue cobrando la misma comisión sobre los aportes para efectos del cálculo`
+          : "",
         p.administracionPorPlazo && anios < 5 ? "El plan tiene un plazo mínimo de 5 años" : "",
         p.nota ?? "",
       ].filter(Boolean);
@@ -578,9 +582,10 @@ const EDAD_RETIRO = 65;
     }
 
     /**
-     * Planes con unidades de establecimiento (Dominion). Reproduce sus ilustraciones con menos de 0,3% de diferencia:
-     * parte de los aportes de los años 1 y 2 no se invierte y paga por adelantado la comisión sobre aportes de todo el
-     * plazo; el resto de esa comisión sale de lo invertido. El saldo es el valor de rescate (lo que se puede retirar).
+     * Planes con unidades de establecimiento (Dominion). Reproduce sus ilustraciones con menos de 1% de diferencia
+     * durante el plazo: parte de los aportes de los años 1 y 2 no se invierte y paga por adelantado la comisión sobre
+     * aportes de todo el plazo; el resto de esa comisión sale de lo invertido. El saldo es el valor de rescate (lo que
+     * se puede retirar). Si la proyección pasa del plazo máximo, los aportes siguen pagando la misma comisión.
      */
     function simularEstablecimiento(
       p: OpcionInversion["proyeccion"],
@@ -593,11 +598,14 @@ const EDAD_RETIRO = 65;
       porAporte: number,
     ) {
       const e = p.establecimiento!;
-      const plazo = Math.min(Math.max(Math.round(meses / 12), 5), 20);
+      const plazo = Math.min(Math.max(Math.round(meses / 12), 5), PLAZO_MAXIMO);
       const mesesPlazo = plazo * 12;
       // Parte de la comisión anual que pagan las UE: lo apartado entre la suma de los aportes acumulados de cada mes.
       const tasaUE = (((e.anio1 + e.anio2) / 100) * plazo * 12 * 12) / ((mesesPlazo * (mesesPlazo + 1)) / 2);
       const tasaFondos = Math.max(administracion / 100 - tasaUE, 0);
+      // Aporte único: las UE pagan su parte de la comisión en partes iguales durante los primeros años (7,8% / 5 = 1,56%)
+      // y lo invertido paga el resto (0,04%).
+      const tasaUEUnico = Math.min(e.aporteUnico / e.aniosAporteUnico, e.administracionAporteUnico);
 
       let fondos = 0;
       let ue = 0;
@@ -639,7 +647,7 @@ const EDAD_RETIRO = 65;
         let unico = 0;
         if (m < e.aniosAporteUnico * 12) {
           unico = (inicial * e.administracionAporteUnico) / 100 / 12;
-          const deUEUnico = Math.min(unico, ueUnico);
+          const deUEUnico = Math.min((inicial * tasaUEUnico) / 100 / 12, ueUnico);
           ueUnico -= deUEUnico;
           fondosUnico -= unico - deUEUnico;
         } else {
