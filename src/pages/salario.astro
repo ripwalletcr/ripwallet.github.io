@@ -1,0 +1,296 @@
+---
+import Site from "../layouts/Site.astro";
+import { CARGAS, DIVISION } from "../utils/salario";
+
+// Página oculta: no está en Herramientas, el menú, el footer ni el sitemap.
+// Si se publica, agregar el enlace en esos lugares y quitar el noindex.
+
+const porcentaje = (tasa: number) => `${(tasa * 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
+---
+
+<Site
+  title="Calculadora de Salario Neto | RIP Wallet"
+  description="Calcula tu salario neto en Costa Rica después de CCSS, Banco Popular, impuesto sobre la renta y asociación solidarista."
+  currentPath="/salario"
+>
+  <meta slot="head" name="robots" content="noindex" />
+
+  <main class="page sal">
+    <div class="wrap">
+      <a class="crumb" href="/">← Inicio</a>
+      <div class="page-head">
+        <h1>Calculadora de salario</h1>
+        <p>Calcula cuánto te queda después de rebajos y cómo dividirlo.</p>
+      </div>
+
+      <section class="calc-grid" aria-label="Calcula tu salario neto">
+        <div class="panel">
+          <div class="field">
+            Moneda de tu salario
+            <div class="seg" id="moneda" role="group" aria-label="Moneda de tu salario">
+              <button type="button" data-moneda="CRC" aria-pressed="true">Colones</button>
+              <button type="button" data-moneda="USD" aria-pressed="false">Dólares</button>
+            </div>
+          </div>
+
+          <label class="field">
+            Salario bruto por mes
+            <span class="inp has-pre"><span class="pre" data-simbolo>₡</span><input id="bruto" class="monto" type="text" inputmode="numeric" autocomplete="off" placeholder="0" /></span>
+            <span class="hint">Antes de rebajos. Incluye horas extra y comisiones del mes.</span>
+          </label>
+
+          <label class="field" id="campoCambio" hidden>
+            Tipo de cambio
+            <span class="inp has-pre"><span class="pre">₡</span><input id="cambio" class="decimal" type="text" inputmode="decimal" autocomplete="off" placeholder="0" /></span>
+            <span class="hint">Colones por dólar. Usa el tipo de cambio del Banco Central del día de pago. Lo necesitamos para calcular el impuesto, que se cobra por tramos en colones.</span>
+          </label>
+
+          <label class="field">
+            Asociación solidarista
+            <span class="inp has-suf"><input id="asociacion" class="decimal" type="text" inputmode="decimal" autocomplete="off" placeholder="0" /><span class="suf">%</span></span>
+            <span class="hint" id="notaAsociacion">Porcentaje de tu salario bruto. Déjalo en 0 si no estás afiliado.</span>
+          </label>
+        </div>
+
+        <div class="out">
+          <div class="big">
+            <small>Tu salario neto aproximado</small>
+            <div class="n" id="neto" aria-live="polite">₡0</div>
+            <p id="resumen">Anota tu salario bruto para ver cuánto te queda.</p>
+          </div>
+
+          <div class="lista" aria-labelledby="rebajas-titulo">
+            <h2 id="rebajas-titulo">Rebajos</h2>
+            <div class="linea">
+              <span>Salario bruto</span>
+              <b data-monto="bruto">₡0</b>
+            </div>
+            {CARGAS.map((c) => (
+              <div class="linea rebajo">
+                <span>{c.nombre} <em>{porcentaje(c.tasa)}</em></span>
+                <b data-monto={c.clave}>₡0</b>
+              </div>
+            ))}
+            <div class="linea rebajo">
+              <span>Impuesto sobre la renta <em id="tasaRenta">Exento</em></span>
+              <b data-monto="renta">₡0</b>
+            </div>
+            <ul class="tramos" id="tramos"></ul>
+            <div class="linea rebajo" id="filaAsociacion" hidden>
+              <span>Asociación solidarista <em id="tasaAsociacion"></em></span>
+              <b data-monto="asociacion">₡0</b>
+            </div>
+            <div class="linea total">
+              <span>Total de rebajos</span>
+              <b data-monto="rebajas">₡0</b>
+            </div>
+            <div class="linea total neto">
+              <span>Salario neto</span>
+              <b data-monto="neto">₡0</b>
+            </div>
+            <p class="nota">Es un aproximado con las cuotas y los tramos de 2026. No incluye créditos fiscales por hijos o cónyuge, pensión alimentaria, embargos ni otros rebajos de tu patrono.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec" aria-labelledby="division-titulo">
+        <h2 id="division-titulo">Tu <span class="mark">50/30/20</span> ideal</h2>
+        <p class="sub">Así se divide tu salario neto.</p>
+
+        <div class="division">
+          <div class="barra" aria-hidden="true">
+            {DIVISION.map((d) => <i class={`c-${d.clave}`} style={`flex-grow: ${d.tasa}`}></i>)}
+          </div>
+          {DIVISION.map((d) => (
+            <div class="grupo">
+              <div class="fila principal">
+                <h3><i class={`punto c-${d.clave}`}></i>{porcentaje(d.tasa)} para {d.nombre.toLowerCase()}</h3>
+                <b data-division={d.clave}>₡0</b>
+              </div>
+              {"sub" in d && (
+                <div class="fila">
+                  <h4>Incluye {porcentaje(d.sub.tasa)} para {d.sub.nombre.toLowerCase()}</h4>
+                  <b data-division={`${d.clave}-sub`}>₡0</b>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  </main>
+</Site>
+
+<script>
+  import { calcularSalario, DIVISION } from "../utils/salario";
+
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
+    document.getElementById(id) as T;
+  const entero = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+  const dolares = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pct = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+
+  type Moneda = "CRC" | "USD";
+  let moneda: Moneda = "CRC";
+  const dinero = (valor: number, m: Moneda = moneda) =>
+    m === "CRC" ? `₡${entero.format(Math.round(valor))}` : `$${dolares.format(valor)}`;
+
+  const leerEntero = (input: HTMLInputElement) =>
+    Number(input.value.replace(/\D/g, "").slice(0, 12)) || 0;
+  // Acepta "505.32" o "505,32".
+  const leerDecimal = (input: HTMLInputElement) =>
+    Number(input.value.replace(",", ".").replace(/[^\d.]/g, "")) || 0;
+
+  /* ---------- Campos ---------- */
+
+  // Pone las comas mientras se escribe, sin mover el cursor de lugar.
+  function formatear(input: HTMLInputElement) {
+    const cursor = input.selectionStart ?? input.value.length;
+    const digitosDespues = input.value.slice(cursor).replace(/\D/g, "").length;
+    const valor = leerEntero(input);
+    input.value = valor > 0 ? entero.format(valor) : "";
+    let pos = input.value.length;
+    for (let n = digitosDespues; n > 0 && pos > 0; pos--) {
+      if (/\d/.test(input.value[pos - 1])) n--;
+    }
+    input.setSelectionRange(pos, pos);
+  }
+
+  const bruto = $<HTMLInputElement>("bruto");
+  const cambio = $<HTMLInputElement>("cambio");
+  const asociacion = $<HTMLInputElement>("asociacion");
+
+  bruto.addEventListener("input", () => {
+    formatear(bruto);
+    calcular();
+  });
+  // Al pegar "850.000,50" se quitan los céntimos para no leerlos como parte del salario.
+  bruto.addEventListener("paste", (e) => {
+    const texto = e.clipboardData?.getData("text").trim();
+    if (!texto) return;
+    e.preventDefault();
+    const limpio = texto.replace(/[.,]\d{1,2}$/, "").replace(/\D/g, "");
+    bruto.setRangeText(limpio, bruto.selectionStart ?? 0, bruto.selectionEnd ?? bruto.value.length, "end");
+    bruto.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  [cambio, asociacion].forEach((input) => input.addEventListener("input", calcular));
+
+  $("moneda").addEventListener("click", (e) => {
+    const boton = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-moneda]");
+    if (!boton) return;
+    moneda = boton.dataset.moneda as Moneda;
+    $("moneda")
+      .querySelectorAll("button")
+      .forEach((b) => b.setAttribute("aria-pressed", String(b === boton)));
+    calcular();
+    if (moneda === "USD" && !leerDecimal(cambio)) cambio.focus();
+  });
+
+  /* ---------- Resultado ---------- */
+
+  const poner = (selector: string, texto: string) => {
+    document.querySelectorAll<HTMLElement>(selector).forEach((el) => (el.textContent = texto));
+  };
+
+  function calcular() {
+    const usd = moneda === "USD";
+    $("campoCambio").hidden = !usd;
+    poner("[data-simbolo]", usd ? "$" : "₡");
+
+    const salario = leerEntero(bruto);
+    const tipoCambio = usd ? leerDecimal(cambio) : 1;
+    const porcentajeAsociacion = Math.min(100, leerDecimal(asociacion));
+    const r = calcularSalario({ bruto: salario, tipoCambio, asociacion: porcentajeAsociacion });
+    const faltaCambio = usd && !tipoCambio;
+
+    poner('[data-monto="bruto"]', dinero(salario));
+    r.cargas.forEach((c) => poner(`[data-monto="${c.clave}"]`, `−${dinero(c.monto)}`));
+
+    // Impuesto: "Por calcular" sin tipo de cambio, para no mostrar un neto que parece exento.
+    poner('[data-monto="renta"]', faltaCambio ? "Por calcular" : `−${dinero(r.impuesto)}`);
+    $("tasaRenta").textContent = faltaCambio
+      ? "Falta el tipo de cambio"
+      : r.tramos.length
+        ? `${pct.format((r.impuesto / salario) * 100)}% de tu salario`
+        : salario > 0
+          ? "Exento"
+          : "";
+    $("tramos").replaceChildren(
+      ...r.tramos.map((t) => {
+        const li = document.createElement("li");
+        const texto = document.createElement("span");
+        const monto = document.createElement("span");
+        texto.textContent = `${t.tasa * 100}% sobre ${dinero(t.base, "CRC")}`;
+        monto.textContent = dinero(t.monto);
+        li.append(texto, monto);
+        return li;
+      }),
+    );
+
+    $("filaAsociacion").hidden = porcentajeAsociacion === 0;
+    $("tasaAsociacion").textContent = `${pct.format(porcentajeAsociacion)}%`;
+    poner('[data-monto="asociacion"]', `−${dinero(r.solidarista)}`);
+
+    poner('[data-monto="rebajas"]', `−${dinero(r.rebajas)}`);
+    poner('[data-monto="neto"]', dinero(r.neto));
+    $("neto").textContent = faltaCambio ? "Por calcular" : dinero(r.neto);
+    $("resumen").textContent =
+      salario === 0
+        ? "Anota tu salario bruto para ver cuánto te queda."
+        : faltaCambio
+          ? "Anota el tipo de cambio para calcular el impuesto sobre la renta."
+          : `Te rebajan ${dinero(r.rebajas)} al mes, el ${pct.format((r.rebajas / salario) * 100)}% de tu salario bruto.`;
+
+    for (const d of DIVISION) {
+      poner(`[data-division="${d.clave}"]`, faltaCambio ? "Por calcular" : dinero(r.neto * d.tasa));
+      if ("sub" in d) {
+        poner(`[data-division="${d.clave}-sub"]`, faltaCambio ? "Por calcular" : dinero(r.neto * d.sub.tasa));
+      }
+    }
+  }
+
+  // Al volver atrás, el navegador puede restaurar los campos.
+  calcular();
+</script>
+
+<style is:global>
+  .sal [hidden] { display: none !important; }
+  .sal .seg { justify-self: start; }
+  .sal .inp input { font-size: 16px; font-variant-numeric: tabular-nums; }
+
+  .sal .lista h2 { font: 600 15px var(--body); letter-spacing: 0; margin-bottom: 10px; }
+  .sal .linea { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 13px 2px; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .sal .lista h2 + .linea { border-top: 1px solid var(--line); }
+  .sal .linea em { font-style: normal; color: var(--muted); font-size: 13px; margin-left: 6px; white-space: nowrap; }
+  .sal .linea b { font: 600 15px var(--mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .sal .rebajo b { color: var(--muted); }
+  .sal .tramos { list-style: none; margin: 0; padding: 0 2px 10px 16px; border-bottom: 1px solid var(--line); margin-top: -1px; }
+  .sal .tramos:empty { display: none; }
+  .sal .tramos li { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; color: var(--muted); padding: 3px 0; font-variant-numeric: tabular-nums; }
+  .sal .tramos li span:last-child { font-family: var(--mono); }
+  .sal .total { font-weight: 600; }
+  .sal .total b { color: var(--fg); }
+  .sal .neto b { color: var(--green); font-size: 18px; }
+  .sal .nota { color: var(--muted); font-size: 13px; margin-top: 14px; max-width: 64ch; }
+
+  .sal .division { max-width: 720px; }
+  .sal .barra { display: flex; gap: 2px; height: 20px; margin-bottom: 8px; }
+  .sal .barra i { flex: 0 1 0; border-radius: 4px; }
+  .sal .c-basicos { background: var(--fg); }
+  .sal .c-metas { background: var(--green); }
+  .sal .c-lujos { background: var(--mark); }
+  .sal .punto { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 10px; }
+  .sal .grupo { border-bottom: 1px solid var(--line); padding: 18px 0; display: grid; gap: 8px; }
+  .sal .grupo:last-child { border-bottom: 0; }
+  .sal .fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; align-items: baseline; padding-left: 22px; }
+  .sal .fila.principal { padding-left: 0; }
+  .sal .fila b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .sal .principal h3 { font-size: 18px; }
+  .sal .principal b { font-size: 22px; letter-spacing: -0.02em; }
+  .sal .fila h4 { margin: 0; font: 500 15px/1.4 var(--body); color: var(--muted); }
+
+  @media (max-width: 480px) {
+    .sal .linea { gap: 12px; font-size: 14px; }
+    .sal .principal b { font-size: 19px; }
+  }
+</style>
