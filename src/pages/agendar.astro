@@ -1,0 +1,451 @@
+---
+import Site from "../layouts/Site.astro";
+import { getImage } from "astro:assets";
+import { asesores, estaDisponible, RESERVA, PRECIO_INDIVIDUAL, PRECIO_PAREJA, colones, type Servicio } from "../data/asesores";
+
+// Página oculta: no está en el menú, el footer ni el sitemap. Pensada para el link de la bio
+// y ManyChat mientras servicio al cliente no está disponible para agendar (diciembre 2026).
+// Replica las preguntas del formulario de Leads y recomienda el servicio con los mismos
+// criterios del categorizador (lead-wallet-v2): deuda de consumo gana a todo, pareja solo si
+// combinan o quieren combinar finanzas, inversiones con fondo de 2+ meses y sin deudas de consumo.
+
+// Copia de cada lead por correo vía FormSubmit (formsubmit.co, sin cuenta). El primer envío manda
+// un correo de activación a esta dirección; hasta que se confirme, no llegan los leads. Después de
+// activarlo, FormSubmit da un alias aleatorio que se puede poner aquí para no exponer el correo.
+const LEAD_EMAIL = "info@ripwallet.co";
+// Opcional: id de un formulario de Kit para sumar el lead a la lista. Vacío = no se envía a Kit.
+const KIT_FORM_ID = "";
+
+const lista = await Promise.all(
+  asesores.map(async (a) => ({
+    slug: a.slug,
+    name: a.name,
+    servicios: a.servicios.filter((s: Servicio) => estaDisponible(a, s)),
+    img: a.img ? (await getImage({ src: a.img, width: 120, height: 120 })).src : null,
+    imgPosition: a.imgPosition ?? "center",
+  })),
+);
+---
+
+<Site
+  title="Agenda tu asesoría | RIP Wallet"
+  description="Responde unas preguntas y te recomendamos la asesoría ideal para vos: finanzas 1:1, en pareja o inversiones."
+  currentPath="/agendar"
+>
+  <meta slot="head" name="robots" content="noindex" />
+
+  <main class="page agen">
+    <div class="wrap">
+      <a class="crumb" href="/asesorias">← Asesorías</a>
+      <div class="page-head">
+        <h1>¿Qué asesoría es <span class="mark">para vos</span>?</h1>
+        <p>Responde 7 preguntas cortas y te recomendamos la sesión ideal para tu situación. Al final eliges asesor y agendas en su calendario.</p>
+      </div>
+
+      <section class="caja" aria-live="polite">
+        <form id="quiz" novalidate>
+          <div class="avance">
+            <span id="paso">Pregunta 1 de 8</span>
+            <div class="avance-bar" aria-hidden="true"><i id="avance"></i></div>
+          </div>
+          <h2 id="pregunta" tabindex="-1"></h2>
+          <p class="ayuda" id="ayuda"></p>
+          <div class="opciones" id="opciones" role="group" aria-labelledby="pregunta"></div>
+          <div id="campoContacto" class="contacto" hidden>
+            <label class="field">Nombre
+              <span class="inp"><input id="nombre" type="text" autocomplete="given-name" required /></span>
+            </label>
+            <label class="field">Correo
+              <span class="inp"><input id="correo" type="email" autocomplete="email" inputmode="email" required /></span>
+            </label>
+            <label class="field">WhatsApp
+              <span class="inp"><input id="telefono" type="tel" autocomplete="tel" inputmode="tel" placeholder="8888 8888" /></span>
+              <span class="hint">Opcional. Solo para confirmar tu cita.</span>
+            </label>
+            <p class="error" id="error" hidden></p>
+          </div>
+          <div class="acciones">
+            <button type="button" class="texto" id="atras">← Atrás</button>
+            <button type="submit" class="btn" id="siguiente"><span id="siguienteTexto">Siguiente</span><span class="arrow" aria-hidden="true">→</span></button>
+          </div>
+        </form>
+
+        <div id="resultado" hidden>
+          <p class="eyebrow">Te recomendamos</p>
+          <h2 id="resTitulo" tabindex="-1"></h2>
+          <p class="res-copy" id="resCopy"></p>
+          <h3 class="elige">Elige con quién agendar</h3>
+          <div class="asesores" id="asesores"></div>
+          <div class="reserva">
+            <p><b>Reservas tu espacio con {colones(RESERVA)}!</b></p>
+            <p>El adelanto de {colones(RESERVA)} asegura tu espacio y se rebaja del total. El resto (<span id="resto"></span>) se paga una semana antes de la sesión.</p>
+          </div>
+          <p class="nota">Antes de pagar, revisa la <a class="u" href="/reservas">política de reservas</a>.</p>
+          <button type="button" class="texto" id="reiniciar">Empezar de nuevo</button>
+        </div>
+      </section>
+    </div>
+  </main>
+</Site>
+
+<script is:inline define:vars={{ lista, KIT_FORM_ID, LEAD_EMAIL, RESERVA, PRECIO_INDIVIDUAL, PRECIO_PAREJA }}>
+  window.__AGENDAR__ = { lista, KIT_FORM_ID, LEAD_EMAIL, RESERVA, PRECIO_INDIVIDUAL, PRECIO_PAREJA };
+</script>
+
+<script>
+  type Servicio = "finanzas" | "parejas" | "inversiones";
+  type Asesor = { slug: string; name: string; servicios: Servicio[]; img: string | null; imgPosition: string };
+  const { lista, KIT_FORM_ID, LEAD_EMAIL, RESERVA, PRECIO_INDIVIDUAL, PRECIO_PAREJA } = (window as any).__AGENDAR__ as {
+    lista: Asesor[]; KIT_FORM_ID: string; LEAD_EMAIL: string; RESERVA: number; PRECIO_INDIVIDUAL: number; PRECIO_PAREJA: number;
+  };
+  const colones = (n: number) => `₡${n.toLocaleString("en-US")}`;
+  const enPareja = () => (respuestas.pareja as string)?.startsWith("Con mi pareja") ?? false;
+  // Inversiones se puede en pareja: mismo calendario, precio de pareja.
+  const deAPar = (servicio: Servicio) => servicio === "parejas" || (servicio === "inversiones" && enPareja());
+  const precio = (servicio: Servicio) => (deAPar(servicio) ? PRECIO_PAREJA : PRECIO_INDIVIDUAL);
+
+  type Pregunta = {
+    clave: string;
+    titulo: string;
+    ayuda?: string;
+    opciones?: string[];
+    multiple?: boolean;
+    tipo?: "contacto";
+  };
+
+  const preguntas: Pregunta[] = [
+    {
+      clave: "metas",
+      titulo: "¿Qué te gustaría lograr?",
+      ayuda: "Puedes elegir varias.",
+      multiple: true,
+      opciones: [
+        "Aprender a ordenarme",
+        "Salir de deudas",
+        "Ahorrar para mis metas",
+        "Invertir para mi jubilación",
+      ],
+    },
+    {
+      clave: "pareja",
+      titulo: "¿Con quién quieres ordenar tus finanzas?",
+      opciones: [
+        "Solo/a",
+        "Con mi pareja: ya combinamos o queremos combinar finanzas",
+        "Tengo pareja, pero cada uno maneja lo suyo",
+      ],
+    },
+    {
+      clave: "fondo",
+      titulo: "¿Tienes un fondo de emergencias?",
+      ayuda: "¿Para cuántos meses de gastos te alcanza lo que tienes ahorrado?",
+      opciones: ["No tengo", "1 mes", "2-3 meses", "3+ meses"],
+    },
+    {
+      clave: "deudas",
+      titulo: "¿Cuántas deudas tienes?",
+      ayuda: "Tarjetas, préstamos personales, intra/extrafinanciamientos, tasa cero o refundiciones.",
+      opciones: ["No tengo", "Sólo carro y/o casa", "1-2", "3-6", "+6"],
+    },
+    {
+      clave: "tarjetas",
+      titulo: "¿Tienes deudas con tarjetas de crédito?",
+      ayuda: "Si pagas el total de contado cada mes, la respuesta es No.",
+      opciones: ["Sí", "No"],
+    },
+    {
+      clave: "mancha",
+      titulo: "¿Tienes alguna mancha crediticia?",
+      opciones: ["Sí", "No", "No estoy seguro/a"],
+    },
+    {
+      clave: "ingresos",
+      titulo: "¿Cuáles son tus ingresos mensuales?",
+      ayuda: "Netos, después de rebajos. Si es en pareja, la suma de los dos.",
+      opciones: ["Menor a ₡450.000", "₡450.000-₡999.000", "₡1.000.000-₡1.500.000", "₡1.501.000-₡2.500.000", "₡2.501.000 o más"],
+    },
+    {
+      clave: "contacto",
+      titulo: "¿A dónde te enviamos la información?",
+      tipo: "contacto",
+    },
+  ];
+  const total = preguntas.length - 1; // la de contacto no cuenta como pregunta
+
+  const servicios: Record<Servicio, { titulo: string; copy: string; ruta: string; nombre: string }> = {
+    finanzas: {
+      titulo: "Finanzas 1:1",
+      nombre: "Finanzas con",
+      ruta: "/finanzas",
+      copy: "Esta sesión es perfecta para vos si quieres organizar tus finanzas en una forma simple y que puedas seguir, salir de deudas antes de tiempo, ahorrar para tus metas o ordenar algún desorden con tarjetas de crédito. En esta asesoría te vamos a ayudar a crear un plan financiero a futuro, definir una estrategia para salir de deudas, ordenarte con las tarjetas de crédito y empezar a ahorrar para tus diferentes metas.",
+    },
+    parejas: {
+      titulo: "Finanzas en pareja",
+      nombre: "Finanzas en pareja con",
+      ruta: "/parejas",
+      copy: "Manejar las finanzas en pareja puede ser (muy) complicado, pero no tiene que ser así. En esta asesoría les vamos a ayudar a crear un plan financiero en conjunto que tome en cuenta las necesidades, metas y motivaciones de cada uno para que estén en la misma página con sus finanzas. Esta sesión es para ustedes solo si ya tienen un presupuesto en conjunto o quieren unir sus salarios para presupuestar en conjunto, quieren salir de deudas, empezar a ahorrar para sus metas o simplemente organizarse mejor.",
+    },
+    inversiones: {
+      titulo: "Asesoría de Inversiones",
+      nombre: "Inversiones con",
+      ruta: "/inversiones",
+      copy: "Esta sesión es para vos si ya tienes ahorrado un fondo de emergencia, no tienes deudas de consumo y quieres poner tu dinero a invertir para generar mejores rendimientos a mediano o largo plazo. En esta asesoría te vamos a ayudar a definir una estrategia de inversiones, calculando rendimientos y proyecciones para que empieces a invertir en entidades seguras, reguladas y con buenos resultados, tanto en Costa Rica como en el extranjero.",
+    },
+  };
+
+  let respuestas: Record<string, string | string[]> = {};
+  let paso = 0;
+  let enviado = false;
+
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+  // Mismos criterios que el categorizador de leads.
+  function recomendar(): Servicio {
+    const metas = (respuestas.metas as string[]) ?? [];
+    const fondo = respuestas.fondo as string;
+    const deudas = respuestas.deudas as string;
+    const deudaConsumo = ["1-2", "3-6", "+6"].includes(deudas) || respuestas.tarjetas === "Sí";
+    const quiereInvertir = metas.includes("Invertir para mi jubilación");
+    const quiereOrden = metas.includes("Aprender a ordenarme") || metas.includes("Salir de deudas");
+    const fondoSano = fondo === "2-3 meses" || fondo === "3+ meses" || (fondo === "1 mes" && quiereInvertir && !quiereOrden);
+
+    // Deuda de consumo gana a todo; sin fondo, primero se construye el fondo.
+    if (!deudaConsumo && fondoSano && quiereInvertir && !quiereOrden) return "inversiones";
+    if (enPareja()) return "parejas";
+    if (!deudaConsumo && fondoSano && quiereInvertir) return "inversiones";
+    return "finanzas";
+  }
+
+  function respondida(p: Pregunta) {
+    const v = respuestas[p.clave];
+    if (p.tipo === "contacto") return true;
+    return Array.isArray(v) ? v.length > 0 : v !== undefined;
+  }
+
+  function mostrarPaso(n: number, enfocar = true) {
+    paso = n;
+    const p = preguntas[n];
+    $("quiz").hidden = false;
+    $("resultado").hidden = true;
+    $("paso").textContent = p.tipo === "contacto" ? "Último paso" : `Pregunta ${n + 1} de ${total}`;
+    $("avance").style.width = `${((n + 1) / preguntas.length) * 100}%`;
+    $("pregunta").textContent = p.titulo;
+    $("ayuda").textContent = p.ayuda ?? "";
+    $("ayuda").hidden = !p.ayuda;
+    $("atras").hidden = n === 0;
+    $("campoContacto").hidden = p.tipo !== "contacto";
+    $("error").hidden = true;
+
+    const cont = $("opciones");
+    cont.hidden = !p.opciones;
+    cont.classList.toggle("varias", !!p.multiple);
+    cont.innerHTML = "";
+    (p.opciones ?? []).forEach((texto) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = texto;
+      b.dataset.opcion = texto;
+      cont.appendChild(b);
+    });
+    actualizar();
+    if (enfocar) $("pregunta").focus({ preventScroll: true });
+  }
+
+  function actualizar() {
+    const p = preguntas[paso];
+    const v = respuestas[p.clave];
+    $("opciones")
+      .querySelectorAll<HTMLButtonElement>("button")
+      .forEach((b) => {
+        const activo = Array.isArray(v) ? v.includes(b.dataset.opcion!) : v === b.dataset.opcion;
+        b.setAttribute("aria-pressed", String(activo));
+      });
+    // Selección única avanza sola; en múltiple y texto se usa el botón.
+    $("siguiente").hidden = !!p.opciones && !p.multiple;
+    $<HTMLButtonElement>("siguiente").disabled = !respondida(p);
+    $("siguienteTexto").textContent =
+      p.tipo === "contacto" ? "Ver mi recomendación" : "Siguiente";
+  }
+
+  $("opciones").addEventListener("click", (e) => {
+    const opcion = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-opcion]")?.dataset.opcion;
+    if (!opcion) return;
+    const p = preguntas[paso];
+    if (p.multiple) {
+      const actual = new Set((respuestas[p.clave] as string[]) ?? []);
+      actual.has(opcion) ? actual.delete(opcion) : actual.add(opcion);
+      respuestas[p.clave] = [...actual];
+      actualizar();
+    } else {
+      respuestas[p.clave] = opcion;
+      actualizar();
+      setTimeout(() => mostrarPaso(paso + 1), 180);
+    }
+  });
+
+
+  $("atras").addEventListener("click", () => mostrarPaso(paso - 1));
+
+  $("quiz").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const p = preguntas[paso];
+    if (!respondida(p)) return;
+    if (p.tipo !== "contacto") return mostrarPaso(paso + 1);
+
+    const nombre = $<HTMLInputElement>("nombre").value.trim();
+    const correo = $<HTMLInputElement>("correo").value.trim();
+    const error = $("error");
+    if (!nombre || !/^\S+@\S+\.\S+$/.test(correo)) {
+      error.textContent = !nombre ? "Escribe tu nombre." : "Revisa tu correo.";
+      error.hidden = false;
+      (!nombre ? $("nombre") : $("correo")).focus();
+      return;
+    }
+    mostrarResultado(recomendar(), { nombre, correo, telefono: $<HTMLInputElement>("telefono").value.trim() });
+  });
+
+  function enviarLead(servicio: Servicio, c: { nombre: string; correo: string; telefono: string }) {
+    if (enviado) return;
+    enviado = true;
+    const titulo = servicios[servicio].titulo + (servicio === "inversiones" && deAPar(servicio) ? " en pareja" : "");
+
+    if (LEAD_EMAIL) {
+      fetch(`https://formsubmit.co/ajax/${LEAD_EMAIL}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          _subject: `Lead /agendar: ${c.nombre} → ${titulo}`,
+          _template: "table",
+          _captcha: "false",
+          _replyto: c.correo,
+          Nombre: c.nombre,
+          Correo: c.correo,
+          WhatsApp: c.telefono || "—",
+          Recomendación: titulo,
+          Metas: ((respuestas.metas as string[]) ?? []).join(", "),
+          "Solo o en pareja": respuestas.pareja,
+          "Fondo de emergencias": respuestas.fondo,
+          Deudas: respuestas.deudas,
+          "Deudas con tarjetas": respuestas.tarjetas,
+          "Mancha crediticia": respuestas.mancha,
+          Ingresos: respuestas.ingresos,
+        }),
+        keepalive: true,
+      }).catch(() => {});
+    }
+
+    if (!KIT_FORM_ID) return;
+    const resumen = [
+      `Quiz /agendar → ${titulo}`,
+      `Metas: ${((respuestas.metas as string[]) ?? []).join(", ")}`,
+      `Pareja: ${respuestas.pareja}`,
+      `Fondo: ${respuestas.fondo}`,
+      `Deudas: ${respuestas.deudas}`,
+      `Tarjetas: ${respuestas.tarjetas}`,
+      `Mancha: ${respuestas.mancha}`,
+      `Ingresos: ${respuestas.ingresos}`,
+    ].filter(Boolean).join(" | ");
+    const datos = new FormData();
+    datos.append("email_address", c.correo);
+    datos.append("fields[first_name]", c.nombre);
+    if (c.telefono) datos.append("fields[phone]", c.telefono);
+    datos.append("fields[source]", resumen);
+    // no-cors: no podemos leer la respuesta, pero el envío no bloquea el agendamiento.
+    fetch(`https://app.kit.com/forms/${KIT_FORM_ID}/subscriptions`, { method: "POST", body: datos, mode: "no-cors" }).catch(() => {});
+  }
+
+  function tarjeta(a: Asesor, servicio: Servicio) {
+    const el = document.createElement("a");
+    el.className = "asesor";
+    el.href = `/${a.slug}/${servicio}`;
+    const foto = a.img
+      ? `<img src="${a.img}" alt="" width="60" height="60" style="object-position:${a.imgPosition}" />`
+      : `<span class="ini">${a.name.charAt(0)}</span>`;
+    el.innerHTML = `${foto}<span class="txt"><b>${servicio === "inversiones" && deAPar(servicio) ? "Inversiones en pareja con" : servicios[servicio].nombre} ${a.name}</b><small>Ver espacios disponibles</small></span><span class="arrow-only" aria-hidden="true">→</span>`;
+    return el;
+  }
+
+  function pintarServicio(servicio: Servicio) {
+    $("resTitulo").textContent = servicios[servicio].titulo + (servicio === "inversiones" && deAPar(servicio) ? " en pareja" : "");
+    $("resto").textContent = colones(precio(servicio) - RESERVA);
+    $("resCopy").textContent = servicios[servicio].copy;
+    const cont = $("asesores");
+    cont.innerHTML = "";
+    lista
+      .filter((a) => a.servicios.includes(servicio))
+      .forEach((a) => cont.appendChild(tarjeta(a, servicio)));
+  }
+
+  function mostrarResultado(servicio: Servicio, contacto: { nombre: string; correo: string; telefono: string }) {
+    enviarLead(servicio, contacto);
+    $("quiz").hidden = true;
+    $("resultado").hidden = false;
+    pintarServicio(servicio);
+    $("resTitulo").focus({ preventScroll: true });
+    $("resultado").scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
+  $("reiniciar").addEventListener("click", () => {
+    respuestas = {};
+    enviado = false;
+    mostrarPaso(0);
+  });
+
+  mostrarPaso(0, false);
+</script>
+
+<style is:global>
+  .agen [hidden] { display: none !important; }
+  .agen .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .agen .page-head h1 { font-size: clamp(34px, 5vw, 56px); line-height: 1.04; }
+  .agen .page-head p { color: var(--muted); font-size: 18px; max-width: 56ch; }
+
+  .agen .caja { max-width: 640px; background: var(--surface); border-radius: 24px; padding: 32px; margin-bottom: 96px; scroll-margin-top: 90px; }
+  .agen #quiz { display: grid; gap: 18px; }
+  .agen .caja h2 { font-size: 26px; line-height: 1.15; }
+  .agen .caja h2:focus { outline: none; }
+  .agen .ayuda { color: var(--muted); font-size: 15px; margin-top: -8px; }
+  .agen .avance { display: grid; gap: 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .agen .avance-bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .agen .avance-bar i { display: block; height: 100%; border-radius: 99px; background: var(--fg); transition: width .25s ease; }
+
+  .agen .opciones { display: grid; gap: 10px; }
+  .agen .opciones button { font: 600 16px/1.35 var(--body); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: 15px 18px; cursor: pointer; text-align: left; transition: background .15s ease; }
+  .agen .opciones button:hover { border-color: var(--fg); }
+  .agen .opciones button[aria-pressed="true"] { background: var(--mark); border-color: var(--mark); color: var(--mark-ink); }
+  .agen .opciones.varias button { display: flex; align-items: center; gap: 12px; }
+  .agen .opciones.varias button::before { content: ""; width: 18px; height: 18px; border-radius: 6px; border: 1.5px solid var(--line); flex: none; background: var(--bg); }
+  .agen .opciones.varias button[aria-pressed="true"]::before { border-color: var(--fg); background: var(--fg); box-shadow: inset 0 0 0 3px var(--mark); }
+
+  .agen .contacto { display: grid; gap: 16px; }
+  .agen .contacto input { font-size: 16px; }
+  .agen .error { color: #c0392b; font-size: 14px; font-weight: 600; }
+
+  .agen .acciones { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; }
+  .agen .acciones .btn { margin-left: auto; border: 0; cursor: pointer; font-family: var(--body); }
+  .agen .acciones .btn:disabled { opacity: .4; cursor: default; }
+  .agen .texto { font: 600 14px var(--body); color: var(--fg); background: none; border: 0; padding: 10px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+
+  .agen #resultado { display: grid; gap: 14px; }
+  .agen #resultado h2 { font-size: clamp(28px, 4vw, 38px); }
+  .agen .res-copy { color: var(--muted); font-size: 16px; max-width: 60ch; }
+  .agen .elige { font-size: 17px; margin-top: 12px; }
+  .agen .asesores { display: grid; gap: 10px; }
+  .agen .asesor { display: flex; align-items: center; gap: 16px; background: var(--bg); border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px; text-decoration: none; transition: border-color .15s ease; }
+  .agen a.asesor:hover { border-color: var(--fg); }
+  .agen a.asesor:hover .arrow-only { transform: translateX(3px); }
+  .agen .asesor img, .agen .asesor .ini { width: 60px; height: 60px; border-radius: 12px; object-fit: cover; flex: none; }
+  .agen .asesor .ini { display: grid; place-items: center; background: var(--surface); font-weight: 600; font-size: 22px; }
+  .agen .asesor .txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .agen .asesor b { font-weight: 600; }
+  .agen .asesor small { color: var(--muted); font-size: 14px; }
+  .agen .reserva { display: grid; gap: 4px; margin-top: 6px; font-size: 15px; }
+  .agen .reserva p:last-child { color: var(--muted); font-size: 14px; }
+  .agen .nota { font-size: 14px; color: var(--muted); }
+  .agen #reiniciar { justify-self: start; }
+
+  @media (max-width: 480px) {
+    .agen .caja { padding: 24px 18px; margin-left: -4px; margin-right: -4px; }
+    .agen .caja h2 { font-size: 23px; }
+  }
+</style>

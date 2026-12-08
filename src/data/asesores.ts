@@ -12,8 +12,18 @@ export type Asesor = {
   imgPosition?: string;
   accent: "yellow" | "red" | "blue" | "teal";
   servicios: Servicio[];
-  disponible?: boolean; // false => tarjeta deshabilitada, sin enlace a la agenda
+  disponible?: boolean | Servicio[]; // false => deshabilitado; lista => solo esos servicios
 };
+
+export const estaDisponible = (a: Asesor, servicio: Servicio) =>
+  Array.isArray(a.disponible) ? a.disponible.includes(servicio) : a.disponible !== false;
+
+// Precio por sesión, igual para todos los asesores. Inversiones también se puede en pareja.
+export const PRECIO_INDIVIDUAL = 100000;
+export const PRECIO_PAREJA = 120000;
+// Adelanto para reservar el espacio (ver /reservas). Se rebaja del total.
+export const RESERVA = 10000;
+export const colones = (n: number) => `₡${n.toLocaleString("en-US")}`;
 
 // Mismo orden y colores de borde que /equipo.
 export const asesores: Asesor[] = [
@@ -23,7 +33,7 @@ export const asesores: Asesor[] = [
     img: kevinImg,
     accent: "yellow",
     servicios: ["finanzas", "parejas", "inversiones"],
-    disponible: false,
+    disponible: ["inversiones"],
   },
   {
     slug: "jostin",

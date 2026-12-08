@@ -4,7 +4,7 @@ import Navbar from "./Navbar.astro";
 import Footer from "./Footer.astro";
 import { Image } from "astro:assets";
 import { ArrowUpRight } from "@lucide/astro";
-import { asesores, type Servicio } from "../data/asesores";
+import { asesores, estaDisponible, type Servicio } from "../data/asesores";
 
 interface Props {
   servicio: Servicio;
@@ -38,7 +38,7 @@ const accentClasses: Record<string, { border: string; initials: string }> = {
     <div class="flex flex-col gap-6">
       {
         lista.map((a, i) => {
-          const disponible = a.disponible !== false;
+          const disponible = estaDisponible(a, servicio);
           const Tag = disponible ? "a" : "div";
           return (
           <Tag
