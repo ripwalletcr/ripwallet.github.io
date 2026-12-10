@@ -9,9 +9,11 @@ import { asesores, estaDisponible, RESERVA, PRECIO_INDIVIDUAL, PRECIO_PAREJA, co
 // criterios del categorizador (lead-wallet-v2): deuda de consumo gana a todo, pareja solo si
 // combinan o quieren combinar finanzas, inversiones con fondo de 2+ meses y sin deudas de consumo.
 
-// Copia de cada lead por correo vía FormSubmit (formsubmit.co, sin cuenta), a info@ripwallet.co.
-// Se usa el alias de FormSubmit en vez del correo para no exponerlo en la página.
-const LEAD_EMAIL = "e403a815a788acb160e8a0e38820eb5e";
+// Copia de cada lead por correo vía FormSubmit (formsubmit.co, sin cuenta), a kevin@ripwallet.co.
+// Una tarea programada lee estos correos y crea la fila en la base de Leads de Notion.
+// El primer envío a una dirección nueva manda un correo de activación: hay que confirmarlo.
+// Después se puede poner aquí el alias que da FormSubmit para no exponer el correo.
+const LEAD_EMAIL = "kevin@ripwallet.co";
 // Opcional: id de un formulario de Kit para sumar el lead a la lista. Vacío = no se envía a Kit.
 const KIT_FORM_ID = "";
 

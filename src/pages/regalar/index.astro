@@ -8,9 +8,11 @@ import { PRECIO_INDIVIDUAL, PRECIO_PAREJA } from "../../data/asesores";
 // certificado en /regalar/certificado (el correo trae el link con los datos prellenados).
 // Quien recibe el regalo canjea escribiéndonos por WhatsApp con su código (vence en 6 meses).
 
-// Mismo FormSubmit que /agendar.
-// Alias de FormSubmit para info@ripwallet.co (así el correo no queda expuesto en la página).
-const LEAD_EMAIL = "e403a815a788acb160e8a0e38820eb5e";
+// Copia de cada lead por correo vía FormSubmit (formsubmit.co, sin cuenta), a kevin@ripwallet.co.
+// Una tarea programada lee estos correos y crea la fila en la base de Leads de Notion.
+// El primer envío a una dirección nueva manda un correo de activación: hay que confirmarlo.
+// Después se puede poner aquí el alias que da FormSubmit para no exponer el correo.
+const LEAD_EMAIL = "kevin@ripwallet.co";
 const SITIO = "https://ripwallet.co";
 ---
 
