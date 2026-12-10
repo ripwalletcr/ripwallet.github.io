@@ -26,7 +26,7 @@ const SITIO = "https://ripwallet.co";
     <div class="wrap">
       <a class="crumb" href="/asesorias">← Asesorías</a>
       <div class="page-head">
-        <h1>Regala una <span class="mark">asesoría</span></h1>
+        <h1>Regala un <span class="mark">2027</span> diferente</h1>
         <p>Responde unas preguntas sobre la persona a la que le quieres regalar y te recomendamos la sesión ideal. Nosotros te escribimos para el pago y te enviamos un certificado para que se lo des.</p>
       </div>
 
@@ -66,11 +66,10 @@ const SITIO = "https://ripwallet.co";
         </form>
 
         <div id="resultado" hidden>
-          <p class="eyebrow">Te recomendamos regalarle a <b id="resParaTop"></b> una</p>
-          <h2 id="resTitulo" tabindex="-1"></h2>
+          <h2 id="resGancho" tabindex="-1"></h2>
           <p class="res-copy" id="resCopy"></p>
           <p class="res-copy" id="resNota" hidden></p>
-          <p class="res-copy">Costo: <span id="resPrecio"></span></p>
+          <p class="res-copy">Precio: <span id="resPrecio"></span></p>
           <h3 class="elige">¿Qué sigue?</h3>
           <ol class="pasos">
             <li><b>Te escribimos por WhatsApp</b> para coordinar el pago de la sesión.</li>
@@ -160,22 +159,22 @@ const SITIO = "https://ripwallet.co";
     finanzas: {
       titulo: "Asesoría de Finanzas 1:1",
       precio: PRECIO_INDIVIDUAL,
-      copy: "Una sesión con uno de nuestros asesores para crear un plan financiero simple: ordenar su presupuesto, definir una estrategia para salir de deudas, ordenarse con las tarjetas y empezar a ahorrar para sus metas.",
+      copy: "crear un plan financiero simple: ordenar su presupuesto, definir una estrategia para salir de deudas, ordenarse con las tarjetas y empezar a ahorrar para sus metas",
     },
     parejas: {
       titulo: "Asesoría de Finanzas en pareja",
       precio: PRECIO_PAREJA,
-      copy: "Una sesión para los dos, para crear un plan financiero en conjunto que tome en cuenta las metas de cada uno y queden en la misma página con su dinero.",
+      copy: "crear un plan financiero en conjunto que tome en cuenta las metas de cada uno, para que queden en la misma página con su dinero",
     },
     inversiones: {
       titulo: "Asesoría de Inversiones",
       precio: PRECIO_INDIVIDUAL,
-      copy: "Una sesión para definir una estrategia de inversiones, con rendimientos y proyecciones, para empezar a invertir en entidades seguras y reguladas, en Costa Rica y en el extranjero.",
+      copy: "definir una estrategia de inversiones, con rendimientos y proyecciones, para empezar a invertir en entidades seguras y reguladas, en Costa Rica y en el extranjero",
     },
     "inversiones-pareja": {
       titulo: "Asesoría de Inversiones en pareja",
       precio: PRECIO_PAREJA,
-      copy: "Una sesión para los dos, para definir una estrategia de inversiones en conjunto, con rendimientos y proyecciones, en entidades seguras y reguladas, en Costa Rica y en el extranjero.",
+      copy: "definir una estrategia de inversiones en conjunto, con rendimientos y proyecciones, para empezar a invertir en entidades seguras y reguladas, en Costa Rica y en el extranjero",
     },
   };
 
@@ -324,22 +323,36 @@ const SITIO = "https://ripwallet.co";
 
   let pendiente: { s: Sesion; c: Contacto } | null = null;
 
+  // Titular y descripción del resultado, según lo que respondió quien regala.
+  // "copy" de cada sesión completa la frase "uno de nuestros asesores le va a ayudar a <persona> a ...".
+  const plural = (s: Sesion) => s === "parejas" || s === "inversiones-pareja" || esPareja();
+  function gancho(s: Sesion, para: string): string {
+    const verbo = plural(s) ? "Regálales" : "Regálale";
+    const que =
+      s === "inversiones" || s === "inversiones-pareja" ? "una guía para invertir" :
+      respuestas.meta === "Salir de deudas" ? "un plan para salir de deudas" : "un plan para ordenarse";
+    return `${verbo} a ${para} ${que}`;
+  }
+  function descripcion(s: Sesion, para: string): string {
+    const le = plural(s) ? "les" : "le";
+    return `Con la ${sesiones[s].titulo}, uno de nuestros asesores ${le} va a ayudar a ${para} a ${sesiones[s].copy}. La asesoría incluye acceso al WhatsApp del asesor por cualquier duda, y 2 sesiones de seguimiento gratuitas.`;
+  }
+
   function mostrarResultado(s: Sesion, c: Contacto) {
     pendiente = { s, c };
     $("quiz").hidden = true;
     $("listo").hidden = true;
     $("resultado").hidden = false;
     $("errorEnvio").hidden = true;
-    $("resParaTop").textContent = c.para;
-    $("resTitulo").textContent = sesiones[s].titulo;
+    $("resGancho").textContent = gancho(s, c.para);
     $("resPrecio").textContent = colones(sesiones[s].precio);
-    $("resCopy").textContent = sesiones[s].copy;
+    $("resCopy").textContent = descripcion(s, c.para);
     const n = nota(s);
     $("resNota").textContent = n;
     $("resNota").hidden = !n;
     $("resPara").textContent = c.para;
     $("resPara2").textContent = c.para;
-    $("resTitulo").focus({ preventScroll: true });
+    $("resGancho").focus({ preventScroll: true });
     $("resultado").scrollIntoView({ block: "start", behavior: "smooth" });
   }
 
@@ -415,7 +428,6 @@ const SITIO = "https://ripwallet.co";
   .reg .pasos { display: grid; gap: 10px; padding-left: 22px; font-size: 15px; color: var(--muted); }
   .reg .pasos b { color: var(--fg); font-weight: 600; }
   .reg #resultado .acciones { margin-top: 8px; }
-  .reg #resParaTop { font-weight: 700; color: var(--fg); }
   .reg #perfecto .arrow { background: var(--mark); color: var(--mark-ink); }
   .reg #listo { display: grid; gap: 14px; }
   .reg #listo h2:focus { outline: none; }
