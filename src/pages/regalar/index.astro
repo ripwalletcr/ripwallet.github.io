@@ -1,0 +1,426 @@
+---
+import Site from "../../layouts/Site.astro";
+import { PRECIO_INDIVIDUAL, PRECIO_PAREJA } from "../../data/asesores";
+
+// Página oculta: no está en el menú, el footer ni el sitemap.
+// Quien regala responde un quiz corto sobre la otra persona, le recomendamos una sesión y nos llega
+// el lead por correo. Servicio al cliente le escribe por WhatsApp para cobrar y, ya pagado, genera el
+// certificado en /regalar/certificado (el correo trae el link con los datos prellenados).
+// Quien recibe el regalo canjea escribiéndonos por WhatsApp con su código (vence en 6 meses).
+
+// Mismo FormSubmit que /agendar (ya activado para esta dirección).
+const LEAD_EMAIL = "info@ripwallet.co";
+const SITIO = "https://ripwallet.co";
+---
+
+<Site
+  title="Regala una asesoría | RIP Wallet"
+  description="Regala una asesoría financiera: responde unas preguntas sobre la persona y te recomendamos la sesión ideal para regalar."
+  currentPath="/regalar"
+>
+  <meta slot="head" name="robots" content="noindex" />
+
+  <main class="page reg">
+    <div class="wrap">
+      <a class="crumb" href="/asesorias">← Asesorías</a>
+      <div class="page-head">
+        <h1>Regala una <span class="mark">asesoría</span></h1>
+        <p>Responde unas preguntas sobre la persona a la que le quieres regalar y te recomendamos la sesión ideal. Nosotros te escribimos para el pago y te enviamos un certificado para que se lo des.</p>
+      </div>
+
+      <section class="caja" aria-live="polite">
+        <form id="quiz" novalidate>
+          <div class="avance">
+            <span id="paso">Pregunta 1</span>
+            <div class="avance-bar" aria-hidden="true"><i id="avance"></i></div>
+          </div>
+          <h2 id="pregunta" tabindex="-1"></h2>
+          <p class="ayuda" id="ayuda"></p>
+          <div class="opciones" id="opciones" role="group" aria-labelledby="pregunta"></div>
+          <div id="campoContacto" class="contacto" hidden>
+            <label class="field">Tu nombre
+              <span class="inp"><input id="nombre" type="text" autocomplete="name" required /></span>
+            </label>
+            <label class="field">Tu correo
+              <span class="inp"><input id="correo" type="email" autocomplete="email" inputmode="email" required /></span>
+            </label>
+            <label class="field">Tu WhatsApp
+              <span class="inp"><input id="telefono" type="tel" autocomplete="tel" inputmode="tel" placeholder="8888 8888" required /></span>
+              <span class="hint">Por aquí te escribimos para coordinar el pago.</span>
+            </label>
+            <label class="field">¿A quién se lo regalas?
+              <span class="inp"><input id="para" type="text" placeholder="Nombre como aparecerá en el certificado" required /></span>
+            </label>
+            <label class="field">Mensaje para el certificado
+              <textarea id="mensaje" rows="3" maxlength="180" placeholder="Opcional"></textarea>
+              <span class="hint">Opcional. Máximo 180 caracteres.</span>
+            </label>
+            <p class="error" id="error" hidden></p>
+          </div>
+          <div class="acciones">
+            <button type="button" class="texto" id="atras">← Atrás</button>
+            <button type="submit" class="btn" id="siguiente"><span id="siguienteTexto">Siguiente</span><span class="arrow" aria-hidden="true">→</span></button>
+          </div>
+        </form>
+
+        <div id="resultado" hidden>
+          <p class="eyebrow">Te recomendamos regalarle a <b id="resParaTop"></b> una</p>
+          <h2 id="resTitulo" tabindex="-1"></h2>
+          <p class="res-copy" id="resCopy"></p>
+          <p class="res-copy" id="resNota" hidden></p>
+          <p class="res-copy">Costo: <span id="resPrecio"></span></p>
+          <h3 class="elige">¿Qué sigue?</h3>
+          <ol class="pasos">
+            <li><b>Te escribimos por WhatsApp</b> para coordinar el pago de la sesión.</li>
+            <li><b>Te enviamos el certificado</b> en PDF y en imagen para que se lo des a <span id="resPara"></span> en el momento que prefieras.</li>
+            <li><b>Para usarlo</b>, <span id="resPara2"></span> nos escribe por WhatsApp con el código del certificado y le ayudamos a agendar. Es válido por 6 meses.</li>
+          </ol>
+          <p class="error" id="errorEnvio" hidden></p>
+          <div class="acciones">
+            <button type="button" class="texto" id="reiniciar">Empezar de nuevo</button>
+            <button type="button" class="btn" id="perfecto"><span id="perfectoTexto">¡Perfecto!</span><span class="arrow" aria-hidden="true">→</span></button>
+          </div>
+        </div>
+
+        <div id="listo" hidden>
+          <p class="eyebrow">¡Listo!</p>
+          <h2 id="listoTitulo" tabindex="-1">Te escribimos pronto por WhatsApp</h2>
+          <p class="res-copy">Recibimos tu solicitud para regalarle a <span id="listoPara"></span> una <span id="listoSesion"></span>. Te escribimos para coordinar el pago y después te enviamos el certificado.</p>
+          <button type="button" class="texto" id="otro">Regalar otra asesoría</button>
+        </div>
+      </section>
+    </div>
+  </main>
+</Site>
+
+<script is:inline define:vars={{ LEAD_EMAIL, SITIO, PRECIO_INDIVIDUAL, PRECIO_PAREJA }}>
+  window.__REGALAR__ = { LEAD_EMAIL, SITIO, PRECIO_INDIVIDUAL, PRECIO_PAREJA };
+</script>
+
+<script>
+  type Sesion = "finanzas" | "parejas" | "inversiones" | "inversiones-pareja";
+  const { LEAD_EMAIL, SITIO, PRECIO_INDIVIDUAL, PRECIO_PAREJA } = (window as any).__REGALAR__ as {
+    LEAD_EMAIL: string; SITIO: string; PRECIO_INDIVIDUAL: number; PRECIO_PAREJA: number;
+  };
+  const colones = (n: number) => `₡${n.toLocaleString("en-US")}`;
+
+  type Pregunta = {
+    clave: string;
+    titulo: string;
+    ayuda?: string;
+    opciones?: string[];
+    tipo?: "contacto";
+    aplica?: () => boolean; // preguntas condicionales
+  };
+
+  let respuestas: Record<string, string> = {};
+  const esPareja = () => respuestas.para === "Para una pareja";
+  const quiereInvertir = () => respuestas.meta === "Empezar a invertir";
+
+  const preguntas: Pregunta[] = [
+    {
+      clave: "para",
+      titulo: "¿Para quién es el regalo?",
+      opciones: ["Para una persona", "Para una pareja"],
+    },
+    {
+      clave: "meta",
+      titulo: "¿Qué crees que le ayudaría más?",
+      opciones: ["Salir de deudas", "Ordenar sus finanzas y ahorrar", "Empezar a invertir", "No estoy seguro/a"],
+    },
+    {
+      clave: "combinan",
+      titulo: "¿Combinan o quieren combinar sus finanzas?",
+      ayuda: "Por ejemplo, un presupuesto en conjunto o unir sus salarios.",
+      opciones: ["Sí", "No, cada uno maneja lo suyo", "No estoy seguro/a"],
+      aplica: () => esPareja() && !quiereInvertir(),
+    },
+    {
+      clave: "deudas",
+      titulo: "¿Tiene deudas con tarjetas o préstamos personales?",
+      ayuda: "Para invertir, primero conviene no tener deudas de consumo.",
+      opciones: ["Sí", "No", "No sé"],
+      aplica: quiereInvertir,
+    },
+    {
+      clave: "ocasion",
+      titulo: "¿Cuál es la ocasión?",
+      opciones: ["Cumpleaños", "Navidad", "Boda o aniversario", "Graduación", "Solo porque sí"],
+    },
+    {
+      clave: "contacto",
+      titulo: "Tus datos y los del regalo",
+      tipo: "contacto",
+    },
+  ];
+
+  const sesiones: Record<Sesion, { titulo: string; precio: number; copy: string }> = {
+    finanzas: {
+      titulo: "Asesoría de Finanzas 1:1",
+      precio: PRECIO_INDIVIDUAL,
+      copy: "Una sesión con uno de nuestros asesores para crear un plan financiero simple: ordenar su presupuesto, definir una estrategia para salir de deudas, ordenarse con las tarjetas y empezar a ahorrar para sus metas.",
+    },
+    parejas: {
+      titulo: "Asesoría de Finanzas en pareja",
+      precio: PRECIO_PAREJA,
+      copy: "Una sesión para los dos, para crear un plan financiero en conjunto que tome en cuenta las metas de cada uno y queden en la misma página con su dinero.",
+    },
+    inversiones: {
+      titulo: "Asesoría de Inversiones",
+      precio: PRECIO_INDIVIDUAL,
+      copy: "Una sesión para definir una estrategia de inversiones, con rendimientos y proyecciones, para empezar a invertir en entidades seguras y reguladas, en Costa Rica y en el extranjero.",
+    },
+    "inversiones-pareja": {
+      titulo: "Asesoría de Inversiones en pareja",
+      precio: PRECIO_PAREJA,
+      copy: "Una sesión para los dos, para definir una estrategia de inversiones en conjunto, con rendimientos y proyecciones, en entidades seguras y reguladas, en Costa Rica y en el extranjero.",
+    },
+  };
+
+  // Mismos criterios que /agendar: deuda de consumo gana a todo; pareja solo si combinan finanzas.
+  function recomendar(): Sesion {
+    if (quiereInvertir() && respuestas.deudas === "No") return esPareja() ? "inversiones-pareja" : "inversiones";
+    if (esPareja() && !quiereInvertir() && respuestas.combinan !== "No, cada uno maneja lo suyo") return "parejas";
+    if (esPareja() && quiereInvertir()) return "parejas";
+    return "finanzas";
+  }
+
+  function nota(s: Sesion): string {
+    if (quiereInvertir() && respuestas.deudas !== "No")
+      return "Como puede tener deudas de consumo, te recomendamos empezar por ordenar sus finanzas. Si después quiere invertir, la sesión de inversiones es el siguiente paso.";
+    if (s === "finanzas" && esPareja())
+      return "Como cada uno maneja su dinero por aparte, te recomendamos una sesión individual. Si quieres regalarle una a cada uno, nos dices por WhatsApp.";
+    return "";
+  }
+
+  let paso = 0;
+  let enviado = false;
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const visibles = () => preguntas.filter((p) => !p.aplica || p.aplica());
+
+  function respondida(p: Pregunta) {
+    return p.tipo === "contacto" || respuestas[p.clave] !== undefined;
+  }
+
+  function mostrarPaso(n: number, enfocar = true) {
+    const lista = visibles();
+    paso = n;
+    const p = lista[n];
+    $("quiz").hidden = false;
+    $("resultado").hidden = true;
+    $("listo").hidden = true;
+    // El total cambia según las respuestas (preguntas condicionales), así que no se muestra.
+    $("paso").textContent = p.tipo === "contacto" ? "Último paso" : `Pregunta ${n + 1}`;
+    $("avance").style.width = `${((n + 1) / lista.length) * 100}%`;
+    $("pregunta").textContent =
+      p.clave === "deudas" && esPareja() ? "¿Tienen deudas con tarjetas o préstamos personales?" :
+      p.clave === "deudas" ? "¿Tiene deudas con tarjetas o préstamos personales?" :
+      p.clave === "meta" && esPareja() ? "¿Qué crees que les ayudaría más?" : p.titulo;
+    $("ayuda").textContent = p.ayuda ?? "";
+    $("ayuda").hidden = !p.ayuda;
+    $("atras").hidden = n === 0;
+    $("campoContacto").hidden = p.tipo !== "contacto";
+    $("error").hidden = true;
+
+    const cont = $("opciones");
+    cont.hidden = !p.opciones;
+    cont.innerHTML = "";
+    (p.opciones ?? []).forEach((texto) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = texto;
+      b.dataset.opcion = texto;
+      cont.appendChild(b);
+    });
+    actualizar();
+    if (enfocar) $("pregunta").focus({ preventScroll: true });
+  }
+
+  function actualizar() {
+    const p = visibles()[paso];
+    $("opciones")
+      .querySelectorAll<HTMLButtonElement>("button")
+      .forEach((b) => b.setAttribute("aria-pressed", String(respuestas[p.clave] === b.dataset.opcion)));
+    $("siguiente").hidden = !!p.opciones;
+    $<HTMLButtonElement>("siguiente").disabled = !respondida(p);
+    $("siguienteTexto").textContent = p.tipo === "contacto" ? "Ver mi recomendación" : "Siguiente";
+  }
+
+  $("opciones").addEventListener("click", (e) => {
+    const opcion = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-opcion]")?.dataset.opcion;
+    if (!opcion) return;
+    const p = visibles()[paso];
+    respuestas[p.clave] = opcion;
+    // Si cambia una respuesta que define las preguntas condicionales, se limpian las que ya no aplican.
+    preguntas.forEach((q) => { if (q.aplica && !q.aplica()) delete respuestas[q.clave]; });
+    actualizar();
+    setTimeout(() => mostrarPaso(paso + 1), 180);
+  });
+
+  $("atras").addEventListener("click", () => mostrarPaso(paso - 1));
+
+  $("quiz").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const p = visibles()[paso];
+    if (!respondida(p)) return;
+    if (p.tipo !== "contacto") return mostrarPaso(paso + 1);
+
+    const c = {
+      nombre: $<HTMLInputElement>("nombre").value.trim(),
+      correo: $<HTMLInputElement>("correo").value.trim(),
+      telefono: $<HTMLInputElement>("telefono").value.trim(),
+      para: $<HTMLInputElement>("para").value.trim(),
+      mensaje: $<HTMLTextAreaElement>("mensaje").value.trim(),
+    };
+    const fallo =
+      !c.nombre ? ["nombre", "Escribe tu nombre."] :
+      !/^\S+@\S+\.\S+$/.test(c.correo) ? ["correo", "Revisa tu correo."] :
+      c.telefono.replace(/\D/g, "").length < 8 ? ["telefono", "Escribe tu WhatsApp para coordinar el pago."] :
+      !c.para ? ["para", "Escribe el nombre de quien recibe el regalo."] : null;
+    if (fallo) {
+      $("error").textContent = fallo[1];
+      $("error").hidden = false;
+      $(fallo[0]).focus();
+      return;
+    }
+    mostrarResultado(recomendar(), c);
+  });
+
+  type Contacto = { nombre: string; correo: string; telefono: string; para: string; mensaje: string };
+
+  function linkCertificado(s: Sesion, c: Contacto) {
+    const q = new URLSearchParams({ de: c.nombre, para: c.para, sesion: s, ocasion: respuestas.ocasion ?? "" });
+    if (c.mensaje) q.set("msg", c.mensaje);
+    return `${SITIO}/regalar/certificado?${q}`;
+  }
+
+  async function enviarLead(s: Sesion, c: Contacto) {
+    const r = await fetch(`https://formsubmit.co/ajax/${LEAD_EMAIL}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        _subject: `🎁 Regalo: ${sesiones[s].titulo} de ${c.nombre} para ${c.para}`,
+        _template: "table",
+        _captcha: "false",
+        _replyto: c.correo,
+        "Quién regala": c.nombre,
+        Correo: c.correo,
+        WhatsApp: c.telefono,
+        "Para quién": c.para,
+        Mensaje: c.mensaje || "—",
+        Recomendación: `${sesiones[s].titulo} (${colones(sesiones[s].precio)})`,
+        "Persona o pareja": respuestas.para,
+        "Qué le ayudaría": respuestas.meta,
+        "Combinan finanzas": respuestas.combinan ?? "—",
+        "Deudas de consumo": respuestas.deudas ?? "—",
+        Ocasión: respuestas.ocasion,
+        "Generar certificado (después del pago)": linkCertificado(s, c),
+      }),
+    });
+    if (!r.ok) throw new Error(String(r.status));
+  }
+
+  let pendiente: { s: Sesion; c: Contacto } | null = null;
+
+  function mostrarResultado(s: Sesion, c: Contacto) {
+    pendiente = { s, c };
+    $("quiz").hidden = true;
+    $("listo").hidden = true;
+    $("resultado").hidden = false;
+    $("errorEnvio").hidden = true;
+    $("resParaTop").textContent = c.para;
+    $("resTitulo").textContent = sesiones[s].titulo;
+    $("resPrecio").textContent = colones(sesiones[s].precio);
+    $("resCopy").textContent = sesiones[s].copy;
+    const n = nota(s);
+    $("resNota").textContent = n;
+    $("resNota").hidden = !n;
+    $("resPara").textContent = c.para;
+    $("resPara2").textContent = c.para;
+    $("resTitulo").focus({ preventScroll: true });
+    $("resultado").scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
+  // El correo a info@ solo se envía cuando confirman con ¡Perfecto!
+  $("perfecto").addEventListener("click", async () => {
+    if (!pendiente || enviado) return;
+    const boton = $<HTMLButtonElement>("perfecto");
+    boton.disabled = true;
+    $("perfectoTexto").textContent = "Enviando…";
+    $("errorEnvio").hidden = true;
+    try {
+      await enviarLead(pendiente.s, pendiente.c);
+      enviado = true;
+      $("listoPara").textContent = pendiente.c.para;
+      $("listoSesion").textContent = sesiones[pendiente.s].titulo;
+      $("resultado").hidden = true;
+      $("listo").hidden = false;
+      $("listoTitulo").focus({ preventScroll: true });
+    } catch {
+      $("errorEnvio").textContent = "No pudimos enviar tu solicitud. Intenta de nuevo o escríbenos por WhatsApp al (+506) 7136-9660.";
+      $("errorEnvio").hidden = false;
+    } finally {
+      boton.disabled = false;
+      $("perfectoTexto").textContent = "¡Perfecto!";
+    }
+  });
+
+  const reiniciar = () => {
+    respuestas = {};
+    enviado = false;
+    pendiente = null;
+    mostrarPaso(0);
+  };
+  $("reiniciar").addEventListener("click", reiniciar);
+  $("otro").addEventListener("click", reiniciar);
+
+  mostrarPaso(0, false);
+</script>
+
+<style is:global>
+  .reg [hidden] { display: none !important; }
+  .reg .page-head h1 { font-size: clamp(34px, 5vw, 56px); line-height: 1.04; }
+  .reg .page-head p { color: var(--muted); font-size: 18px; max-width: 56ch; }
+
+  .reg .caja { max-width: 640px; background: var(--surface); border-radius: 24px; padding: 32px; margin-bottom: 96px; scroll-margin-top: 90px; }
+  .reg #quiz { display: grid; gap: 18px; }
+  .reg .caja h2 { font-size: 26px; line-height: 1.15; }
+  .reg .caja h2:focus { outline: none; }
+  .reg .ayuda { color: var(--muted); font-size: 15px; margin-top: -8px; }
+  .reg .avance { display: grid; gap: 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .reg .avance-bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .reg .avance-bar i { display: block; height: 100%; border-radius: 99px; background: var(--fg); transition: width .25s ease; }
+
+  .reg .opciones { display: grid; gap: 10px; }
+  .reg .opciones button { font: 600 16px/1.35 var(--body); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: 15px 18px; cursor: pointer; text-align: left; transition: background .15s ease; }
+  .reg .opciones button:hover { border-color: var(--fg); }
+  .reg .opciones button[aria-pressed="true"] { background: var(--mark); border-color: var(--mark); color: var(--mark-ink); }
+
+  .reg .contacto { display: grid; gap: 16px; }
+  .reg .contacto input { font-size: 16px; }
+  .reg .contacto textarea { font: 500 16px/1.4 var(--body); padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); width: 100%; resize: vertical; }
+  .reg .error { color: #c0392b; font-size: 14px; font-weight: 600; }
+
+  .reg .acciones { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; }
+  .reg .acciones .btn { margin-left: auto; border: 0; cursor: pointer; font-family: var(--body); }
+  .reg .acciones .btn:disabled { opacity: .4; cursor: default; }
+  .reg .texto { font: 600 14px var(--body); color: var(--fg); background: none; border: 0; padding: 10px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+
+  .reg #resultado { display: grid; gap: 14px; }
+  .reg #resultado h2 { font-size: clamp(28px, 4vw, 38px); }
+  .reg .res-copy { color: var(--muted); font-size: 16px; max-width: 60ch; }
+  .reg .elige { font-size: 17px; margin-top: 12px; }
+  .reg .pasos { display: grid; gap: 10px; padding-left: 22px; font-size: 15px; color: var(--muted); }
+  .reg .pasos b { color: var(--fg); font-weight: 600; }
+  .reg #resultado .acciones { margin-top: 8px; }
+  .reg #resParaTop { font-weight: 700; color: var(--fg); }
+  .reg #perfecto .arrow { background: var(--mark); color: var(--mark-ink); }
+  .reg #listo { display: grid; gap: 14px; }
+  .reg #listo h2:focus { outline: none; }
+  .reg #otro { justify-self: start; }
+
+  @media (max-width: 480px) {
+    .reg .caja { padding: 24px 18px; margin-left: -4px; margin-right: -4px; }
+    .reg .caja h2 { font-size: 23px; }
+  }
+</style>

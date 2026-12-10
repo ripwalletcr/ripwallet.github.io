@@ -1,0 +1,332 @@
+---
+import Site from "../../layouts/Site.astro";
+import { getImage } from "astro:assets";
+import logoImg from "../../images/ripwallet_circle.png";
+
+// Herramienta interna, oculta y sin indexar. Después de que quien regala paga, servicio al cliente
+// abre el link que llega en el correo de /regalar (viene con los datos prellenados), revisa,
+// descarga el certificado en PDF y en imagen y se lo envía por WhatsApp.
+// IMPORTANTE: anotar el código en Notion. Al canjear, el código se valida contra ese registro.
+
+const logo = (await getImage({ src: logoImg, width: 160, height: 160, format: "png" })).src;
+const WHATSAPP_VISIBLE = "(+506) 7136-9660";
+---
+
+<Site title="Certificado de regalo | RIP Wallet" description="Generador interno de certificados de regalo." currentPath="/regalar/certificado">
+  <meta slot="head" name="robots" content="noindex, nofollow" />
+
+  <main class="page cert">
+    <div class="wrap">
+      <div class="page-head">
+        <h1>Certificado de <span class="mark">regalo</span></h1>
+        <p>Uso interno. Generar solo después de confirmar el pago y anotar el código en Notion antes de enviarlo.</p>
+      </div>
+
+      <div class="grid">
+        <form id="datos" class="caja" novalidate>
+          <label class="field">Quién regala
+            <span class="inp"><input id="de" type="text" /></span>
+          </label>
+          <label class="field">Para quién
+            <span class="inp"><input id="para" type="text" /></span>
+          </label>
+          <label class="field">Sesión
+            <select id="sesion">
+              <option value="finanzas">Finanzas 1:1</option>
+              <option value="parejas">Finanzas en pareja</option>
+              <option value="inversiones">Asesoría de Inversiones</option>
+              <option value="inversiones-pareja">Asesoría de Inversiones en pareja</option>
+            </select>
+          </label>
+          <label class="field">Ocasión
+            <select id="ocasion">
+              <option value="">Ninguna</option>
+              <option>Cumpleaños</option>
+              <option>Navidad</option>
+              <option>Boda o aniversario</option>
+              <option>Graduación</option>
+              <option>Solo porque sí</option>
+            </select>
+          </label>
+          <label class="field">Mensaje
+            <textarea id="msg" rows="3" maxlength="180"></textarea>
+          </label>
+          <div class="dos">
+            <label class="field">Código
+              <span class="inp"><input id="codigo" type="text" /></span>
+            </label>
+            <label class="field">Válido hasta
+              <span class="inp"><input id="vence" type="date" /></span>
+            </label>
+          </div>
+          <button type="button" class="texto" id="nuevoCodigo">Generar otro código</button>
+          <div class="acciones">
+            <button type="button" class="btn" id="pdf">Descargar PDF<span class="arrow" aria-hidden="true">↓</span></button>
+            <button type="button" class="btn alt" id="png">Descargar imagen<span class="arrow" aria-hidden="true">↓</span></button>
+          </div>
+        </form>
+
+        <div class="vista">
+          <canvas id="lienzo" width="1754" height="1240" aria-label="Vista previa del certificado"></canvas>
+        </div>
+      </div>
+    </div>
+  </main>
+</Site>
+
+<script is:inline define:vars={{ logo, WHATSAPP_VISIBLE }}>
+  window.__CERT__ = { logo, WHATSAPP_VISIBLE };
+</script>
+
+<script>
+  const { logo, WHATSAPP_VISIBLE } = (window as any).__CERT__ as { logo: string; WHATSAPP_VISIBLE: string };
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const input = (id: string) => $<HTMLInputElement>(id);
+
+  const SESIONES: Record<string, string> = {
+    finanzas: "Finanzas 1:1",
+    parejas: "Finanzas en pareja",
+    inversiones: "Asesoría de Inversiones",
+    "inversiones-pareja": "Inversiones en pareja",
+  };
+  const SALUDO: Record<string, string> = {
+    "Cumpleaños": "¡Feliz cumpleaños!",
+    "Navidad": "¡Feliz Navidad!",
+    "Boda o aniversario": "¡Felicidades!",
+    "Graduación": "¡Felicidades por tu graduación!",
+  };
+
+  const GRAPE = "#3D2D53";
+  const MUTED = "#6c6279";
+  const SURFACE = "#f5f3f8";
+  const LINE = "#e7e3ed";
+  const MARK = "#ffd60a";
+  const FONT = "Outfit, system-ui, sans-serif";
+
+  // Sin letras ni números que se confundan (0/O, 1/I/L).
+  function codigo() {
+    const abc = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    const r = crypto.getRandomValues(new Uint32Array(4));
+    return "RIP-" + [...r].map((n) => abc[n % abc.length]).join("");
+  }
+
+  function enSeisMeses() {
+    const d = new Date();
+    d.setMonth(d.getMonth() + 6);
+    return d.toISOString().slice(0, 10);
+  }
+
+  const fechaLarga = (iso: string) => {
+    if (!iso) return "";
+    const [y, m, d] = iso.split("-").map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString("es-CR", { day: "numeric", month: "long", year: "numeric" });
+  };
+
+  // Prellenado desde el link del correo de /regalar.
+  const q = new URLSearchParams(location.search);
+  input("de").value = q.get("de") ?? "";
+  input("para").value = q.get("para") ?? "";
+  $<HTMLSelectElement>("sesion").value = SESIONES[q.get("sesion") ?? ""] ? q.get("sesion")! : "finanzas";
+  $<HTMLSelectElement>("ocasion").value = q.get("ocasion") ?? "";
+  $<HTMLTextAreaElement>("msg").value = q.get("msg") ?? "";
+  input("codigo").value = codigo();
+  input("vence").value = enSeisMeses();
+
+  const canvas = $<HTMLCanvasElement>("lienzo");
+  const ctx = canvas.getContext("2d")!;
+  const W = canvas.width, H = canvas.height;
+  const logoEl = new Image();
+  logoEl.src = logo;
+
+  function redondeado(x: number, y: number, w: number, h: number, r: number) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+  }
+
+  // Achica la fuente hasta que el texto quepa en el ancho.
+  function ajustar(texto: string, peso: number, tam: number, max: number) {
+    do { ctx.font = `${peso} ${tam}px ${FONT}`; tam -= 2; } while (ctx.measureText(texto).width > max && tam > 20);
+  }
+
+  function lineas(texto: string, max: number, limite: number) {
+    const palabras = texto.split(/\s+/).filter(Boolean);
+    const out: string[] = [];
+    let actual = "";
+    for (const p of palabras) {
+      const prueba = actual ? `${actual} ${p}` : p;
+      if (ctx.measureText(prueba).width > max && actual) { out.push(actual); actual = p; } else actual = prueba;
+    }
+    if (actual) out.push(actual);
+    if (out.length > limite) { out.length = limite; out[limite - 1] += "…"; }
+    return out;
+  }
+
+  function dibujar() {
+    const de = input("de").value.trim() || "Alguien especial";
+    const para = input("para").value.trim() || "Nombre";
+    const sesion = SESIONES[$<HTMLSelectElement>("sesion").value];
+    const saludo = SALUDO[$<HTMLSelectElement>("ocasion").value] ?? "";
+    const msg = $<HTMLTextAreaElement>("msg").value.trim();
+    const cod = input("codigo").value.trim().toUpperCase();
+    const vence = fechaLarga(input("vence").value);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = SURFACE;
+    redondeado(56, 56, W - 112, H - 112, 48);
+    ctx.fill();
+
+    const X = 150;
+    ctx.textBaseline = "alphabetic";
+
+    // Encabezado
+    if (logoEl.complete && logoEl.naturalWidth) ctx.drawImage(logoEl, X, 140, 80, 80);
+    ctx.fillStyle = GRAPE;
+    ctx.font = `600 44px ${FONT}`;
+    ctx.fillText("RIP Wallet", X + 104, 196);
+    ctx.fillStyle = MUTED;
+    ctx.font = `600 26px ${FONT}`;
+    ctx.textAlign = "right";
+    if ("letterSpacing" in ctx) (ctx as any).letterSpacing = "4px";
+    ctx.fillText("CERTIFICADO DE REGALO", W - X, 190);
+    if ("letterSpacing" in ctx) (ctx as any).letterSpacing = "0px";
+    ctx.textAlign = "left";
+
+    // Cuerpo
+    let y = 380;
+    if (saludo) {
+      ctx.fillStyle = GRAPE;
+      ctx.font = `600 40px ${FONT}`;
+      ctx.fillText(saludo, X, y);
+      y += 110;
+    } else y += 40;
+
+    ctx.fillStyle = GRAPE;
+    ajustar(para, 700, 120, W - 2 * X);
+    ctx.fillText(para, X, y);
+    y += 86;
+
+    ctx.fillStyle = MUTED;
+    ajustar(`${de} te regala una sesión de`, 500, 40, W - 2 * X);
+    ctx.fillText(`${de} te regala una sesión de`, X, y);
+    y += 104;
+
+    ajustar(sesion, 700, 80, W - 2 * X - 40);
+    const ancho = ctx.measureText(sesion).width;
+    ctx.fillStyle = MARK;
+    redondeado(X - 16, y - 66, ancho + 32, 92, 22);
+    ctx.fill();
+    ctx.fillStyle = GRAPE;
+    ctx.fillText(sesion, X, y);
+    y += 96;
+
+    if (msg) {
+      ctx.fillStyle = MUTED;
+      ctx.font = `400 34px ${FONT}`;
+      lineas(`“${msg}”`, W - 2 * X - 200, 3).forEach((l) => { ctx.fillText(l, X, y); y += 48; });
+    }
+
+    // Pie: código, vencimiento y cómo usarlo
+    const pieY = H - 300;
+    ctx.strokeStyle = LINE;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(X, pieY);
+    ctx.lineTo(W - X, pieY);
+    ctx.stroke();
+
+    const col = (x: number, titulo: string, valor: string, tam: number) => {
+      ctx.fillStyle = MUTED;
+      ctx.font = `600 24px ${FONT}`;
+      ctx.fillText(titulo, x, pieY + 66);
+      ctx.fillStyle = GRAPE;
+      ctx.font = `700 ${tam}px ${FONT}`;
+      ctx.fillText(valor, x, pieY + 124);
+    };
+    col(X, "Código", cod, 48);
+    col(X + 420, "Válido hasta", vence, 38);
+
+    const cx = X + 900;
+    ctx.fillStyle = MUTED;
+    ctx.font = `600 24px ${FONT}`;
+    ctx.fillText("Para usarlo", cx, pieY + 66);
+    ctx.fillStyle = GRAPE;
+    ctx.font = `500 30px ${FONT}`;
+    lineas(`Escríbenos por WhatsApp al ${WHATSAPP_VISIBLE} con tu código y te ayudamos a agendar.`, W - X - cx, 3)
+      .forEach((l, i) => ctx.fillText(l, cx, pieY + 112 + i * 40));
+  }
+
+  // PDF A4 horizontal con el certificado como JPEG (sin librerías).
+  function pdfDesdeCanvas(): Blob {
+    const jpg = atob(canvas.toDataURL("image/jpeg", 0.95).split(",")[1]);
+    const img = Uint8Array.from(jpg, (c) => c.charCodeAt(0));
+    const enc = new TextEncoder();
+    const partes: Uint8Array[] = [];
+    const offsets: number[] = [];
+    let largo = 0;
+    const push = (b: Uint8Array | string) => {
+      const u = typeof b === "string" ? enc.encode(b) : b;
+      partes.push(u);
+      largo += u.length;
+    };
+    const obj = (n: number, cuerpo: string) => { offsets[n] = largo; push(`${n} 0 obj\n${cuerpo}\nendobj\n`); };
+    const contenido = "q 842 0 0 595 0 0 cm /Im0 Do Q";
+
+    push("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+    obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+    obj(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>");
+    offsets[4] = largo;
+    push(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.length} >>\nstream\n`);
+    push(img);
+    push("\nendstream\nendobj\n");
+    obj(5, `<< /Length ${contenido.length} >>\nstream\n${contenido}\nendstream`);
+    const xref = largo;
+    push(`xref\n0 6\n0000000000 65535 f \n${offsets.slice(1).map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`);
+    push(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+    return new Blob(partes, { type: "application/pdf" });
+  }
+
+  function nombreArchivo(ext: string) {
+    const para = input("para").value.trim().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
+    return `certificado-ripwallet-${para || "regalo"}-${input("codigo").value.trim().toUpperCase()}.${ext}`;
+  }
+
+  function descargar(blob: Blob, nombre: string) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = nombre;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  $("datos").addEventListener("input", dibujar);
+  $("nuevoCodigo").addEventListener("click", () => { input("codigo").value = codigo(); dibujar(); });
+  $("png").addEventListener("click", () => canvas.toBlob((b) => b && descargar(b, nombreArchivo("png")), "image/png"));
+  $("pdf").addEventListener("click", () => descargar(pdfDesdeCanvas(), nombreArchivo("pdf")));
+
+  logoEl.onload = dibujar;
+  Promise.all(["400", "500", "600", "700"].map((w) => document.fonts.load(`${w} 40px Outfit`))).finally(dibujar);
+  dibujar();
+</script>
+
+<style is:global>
+  .cert .page-head h1 { font-size: clamp(34px, 5vw, 56px); line-height: 1.04; }
+  .cert .page-head p { color: var(--muted); font-size: 17px; max-width: 60ch; }
+  .cert .grid { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 28px; align-items: start; margin-bottom: 96px; }
+  .cert .caja { background: var(--surface); border-radius: 24px; padding: 24px; display: grid; gap: 14px; }
+  .cert textarea { font: 500 15px/1.4 var(--body); padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); width: 100%; resize: vertical; }
+  .cert .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .cert #codigo { text-transform: uppercase; }
+  .cert .texto { font: 600 14px var(--body); color: var(--fg); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; justify-self: start; }
+  .cert .acciones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+  .cert .acciones .btn { border: 0; cursor: pointer; font-family: var(--body); }
+  .cert .acciones .btn.alt { background: var(--mark); color: var(--mark-ink); }
+  .cert .vista { position: sticky; top: 90px; }
+  .cert canvas { width: 100%; height: auto; display: block; border-radius: 16px; border: 1px solid var(--line); }
+  @media (max-width: 860px) {
+    .cert .grid { grid-template-columns: 1fr; }
+    .cert .vista { position: static; order: -1; }
+  }
+</style>
