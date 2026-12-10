@@ -9,10 +9,9 @@ import { asesores, estaDisponible, RESERVA, PRECIO_INDIVIDUAL, PRECIO_PAREJA, co
 // criterios del categorizador (lead-wallet-v2): deuda de consumo gana a todo, pareja solo si
 // combinan o quieren combinar finanzas, inversiones con fondo de 2+ meses y sin deudas de consumo.
 
-// Copia de cada lead por correo vía FormSubmit (formsubmit.co, sin cuenta). El primer envío manda
-// un correo de activación a esta dirección; hasta que se confirme, no llegan los leads. Después de
-// activarlo, FormSubmit da un alias aleatorio que se puede poner aquí para no exponer el correo.
-const LEAD_EMAIL = "info@ripwallet.co";
+// Copia de cada lead por correo vía FormSubmit (formsubmit.co, sin cuenta), a info@ripwallet.co.
+// Se usa el alias de FormSubmit en vez del correo para no exponerlo en la página.
+const LEAD_EMAIL = "e403a815a788acb160e8a0e38820eb5e";
 // Opcional: id de un formulario de Kit para sumar el lead a la lista. Vacío = no se envía a Kit.
 const KIT_FORM_ID = "";
 
